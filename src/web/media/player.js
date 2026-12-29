@@ -15,7 +15,7 @@ async function compileDecoder(source) {
 }
 
 export class NavClip {
-  constructor(input, decoder) {
+  constructor(input, decoder, headerOnly = false) {
     const data = input instanceof Uint8Array ? input : new Uint8Array(input);
     const info = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const uint = at => info.getUint32(at, true);
@@ -34,8 +34,14 @@ export class NavClip {
     check((indexed && uint(60) === 256) || (codec === "iv32" && uint(60) === 0), "неизвестный кодек");
     const table = 100 + uint(60) * 4;
     let end = table + 20 * this.count;
-    check(end < data.length && uint(12) > 0 && uint(12) <= data.length - end, "повреждённая таблица");
-    this.pcm = new Uint8Array(uint(12));
+    // A streamed clip starts with the complete original NAV index. Its
+    // physical spans still describe the original on-disk order.
+    const limit = headerOnly ? 64 * 1024 ** 2 : data.length;
+    this.pcmLength = uint(12);
+    check((headerOnly ? end === data.length : end < data.length) &&
+      this.pcmLength > 0 && this.pcmLength <= limit - end, "повреждённая таблица");
+    this.pcm = headerOnly ? null : new Uint8Array(this.pcmLength);
+    this.sizes = headerOnly ? [] : null;
     this.packets = [];
     const spans = [];
     let audio = 0, capacity = 1024;
@@ -44,13 +50,14 @@ export class NavClip {
       const a = uint(row), v = uint(row + 4), flags = uint(row + 8);
       const nv = uint(row + 12), na = uint(row + 16);
       check((flags & 1) && nv && !!(flags & 2) === !!na && !(na & 3), "ошибка пакета " + i);
-      check(v + nv <= data.length && a + na <= data.length && audio + na <= this.pcm.length, "пакет вне файла");
+      check(v + nv <= limit && a + na <= limit && audio + na <= this.pcmLength, "пакет вне файла");
       spans.push([v, v + nv]);
       capacity = Math.max(capacity, nv);
-      this.packets.push(data.subarray(v, v + nv));
+      if (headerOnly) this.sizes.push([nv,na]);
+      else this.packets.push(data.subarray(v, v + nv));
       if (na) {
         spans.push([a, a + na]);
-        this.pcm.set(data.subarray(a, a + na), audio);
+        if (!headerOnly) this.pcm.set(data.subarray(a, a + na), audio);
         audio += na;
       }
     }
@@ -59,7 +66,7 @@ export class NavClip {
       check(start === end, "перекрытие или пропуск данных");
       end = stop;
     }
-    check(end === data.length && audio === this.pcm.length, "неполные данные");
+    check((headerOnly || end === data.length) && audio === this.pcmLength, "неполные данные");
     this.engine = new WebAssembly.Instance(decoder).exports;
     this.input = this.engine.prepare(this.height, capacity, +indexed);
     check(this.input !== 0, "недопустимый размер видеопакета");
@@ -69,10 +76,10 @@ export class NavClip {
     }
   }
 
-  audioBuffer(context) {
-    const count = this.pcm.byteLength / 4;
+  audioBuffer(context, pcm = this.pcm) {
+    const count = pcm.byteLength / 4;
     const stereo = context.createBuffer(2, count, PCM_HZ);
-    const src = new DataView(this.pcm.buffer);
+    const src = new DataView(pcm.buffer,pcm.byteOffset,pcm.byteLength);
     const left = stereo.getChannelData(0), right = stereo.getChannelData(1);
     for (let i = 0; i < count; ++i) {
       left[i] = src.getInt16(i * 4, true) / 32768;
@@ -85,7 +92,7 @@ export class NavClip {
   // At the final half-block it advances to the last frame, even for short TOFF audio.
   frameAt(seconds) {
     const cursor = Math.max(0, Math.floor(seconds * BYTE_RATE + 1e-7));
-    if (cursor >= this.pcm.length - this.block / 2) return this.count - 1;
+    if (cursor >= this.pcmLength - this.block / 2) return this.count - 1;
     return Math.min(this.count - 1, Math.floor(cursor / this.block));
   }
 
@@ -97,6 +104,7 @@ export class NavClip {
     new Uint8Array(memory.buffer, this.input, pkt.length).set(pkt);
     const output = decode(pkt.length);
     check(output !== 0, "ошибка декодирования кадра " + this.decoded);
+    if (this.sizes) this.packets[this.decoded] = null;
     ++this.decoded;
     return new Uint8ClampedArray(memory.buffer, output, this.width * this.height * 4);
   }

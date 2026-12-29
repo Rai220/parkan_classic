@@ -130,7 +130,7 @@ function initAudio(){
  }catch{}
  if(!player&&sourceSet){
    const opts={canvas:$('movie'),read,context,decoder,volume:muted?0:.72};
-   player=streaming()?new StreamMovies({...opts,video:$('stream'),films:filmsIndex,chunk,onError:e=>{filmError=e.message;console.warn(e.message)}}):new Movies(opts);
+   player=streaming()?new StreamMovies({...opts,decoder:__VIDEO__,films:filmsIndex,chunk,onError:e=>{filmError=e.message;console.warn(e.message)}}):new Movies(opts);
  }
 }
 function mute(){
@@ -256,9 +256,13 @@ async function films(list,kind){
         if(token!==serial)return;
         status('ВИДЕО   ·   '+name.replace(/\.nav$/i,'').toUpperCase());
         $('filmwait').hidden=true;
-        const timer=setTimeout(()=>{if(!player.active?.clip)$('filmwait').hidden=false},300);
-        const poll=setInterval(()=>{if(player.active?.clip)$('filmwait').hidden=true},75);
-        try{skipped=await player.play(name)}finally{clearInterval(poll);clearTimeout(timer);$('filmwait').hidden=true}
+        const since=performance.now();
+        const poll=setInterval(()=>{
+           const current=player.active;
+           $('filmwait').hidden=filmPaused||!current||performance.now()-since<300||
+             (!!current.clip&&!current.buffering);
+        },100);
+        try{skipped=await player.play(name)}finally{clearInterval(poll);$('filmwait').hidden=true}
         if(skipped)break;
     }
     if(token!==serial)return;

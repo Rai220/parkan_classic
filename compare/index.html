@@ -46,7 +46,7 @@ input{flex:1;min-width:30px;accent-color:var(--lime);cursor:pointer;margin:0}
 <h1>Стыковка с крейсером</h1>
 <div id="message" role="status">Загрузка фрагмента…</div>
 <section hidden id="viewer">
-<div class="row"><div id="options" role="group" aria-label="Верхнее видео"><button id="old" aria-pressed="true">Сейчас в игре</button><button id="source" aria-pressed="false">Оригинал</button></div><small id="rate">60 кадров/с</small></div>
+<div class="row"><div id="options" role="group" aria-label="Верхнее видео"><button id="old" aria-pressed="false">Прежняя обработка</button><button id="source" aria-pressed="true">Оригинал</button></div><small id="rate">10 кадров/с</small></div>
 <canvas width="640" height="248" id="top" aria-label="Выбранная версия для сравнения"></canvas>
 <div class="row"><span id="candidate">Пробная обработка · RIFE</span><small>30 кадров/с</small></div>
 <canvas width="640" height="248" id="new" aria-label="Пробная версия"></canvas>
@@ -62,7 +62,7 @@ input{flex:1;min-width:30px;accent-color:var(--lime);cursor:pointer;margin:0}
 const el=id=>document.getElementById(id);
 const v=document.querySelector('video'),ctl=el('position');
 const upper=el('top').getContext('2d',{alpha:false}),lower=el('new').getContext('2d',{alpha:false});
-let original=false,sourceURL,anim;
+let original=true,sourceURL,anim;
 const status=s=>{el('viewer').hidden=true;el('message').hidden=false;el('message').textContent=s};
 function paint(){
  if(v.readyState<2)return;

@@ -1,195 +1,177 @@
-// Each part is a complete H.264/AAC fragment. Part zero includes the MP4
-// initialization segment so a single request is enough to start playback.
-const AHEAD = 4, STALL_MS = 20000;
+// Stream original NAV packets. The same WASM decoder handles a selected
+// local game and a downloaded clip; the only difference is delivery order.
+import {Movies,NavClip} from './player.js';
+const BYTE_RATE=88200, AHEAD=4, MAX_WAIT=25000;
+const check=(ok,message)=>{if(!ok)throw Error('NAV: '+message)};
 
-export class StreamMovies {
-  constructor({canvas, video, films, chunk, volume = .72, onError = console.warn}) {
-    this.video = video;
-    this.films = films;
-    this.chunk = chunk;
-    this.onError = onError;
-    this.active = null;
-    this.paused = false;
-    video.playsInline = true;
-    video.hidden = true;
-    this.setVolume(volume);
-  }
+// Each losslessly compressed part has a header length, optional original
+// NAV index, packet count and exactly the recorded video + PCM blocks.
+export function appendPart(s,bytes,decoder){
+ const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const header=data.getUint32(0,true);
+ check(bytes.length>=8+header && !!header===!s.clip,'неверный заголовок фрагмента');
+ if(header){
+    const clip=s.clip=new NavClip(bytes.subarray(4,4+header),decoder,true);
+    const {width,height,count,block}=s.film;
+    check(clip.width===width&&clip.height===height&&clip.count===count&&clip.block===block,'неверная версия ролика');
+    s.interval=block/BYTE_RATE;
+    s.duration=count*s.interval;
+    s.audioBytes=0;
+ }
+ const clip=s.clip,n=data.getUint32(4+header,true),first=clip.packets.length;
+ check(n>0&&first+n<=clip.count,'неверное число кадров');
+ const start=s.audioBytes;
+ let pos=8+header;
+ const audio=new Uint8Array(n*clip.block);
+ for(let i=first;i<first+n;i++){
+    const [nv,na]=clip.sizes[i];
+    check(pos+nv+na<=bytes.length && na===Math.min(clip.block,clip.pcmLength-s.audioBytes),'неполный пакет');
+    clip.packets.push(bytes.subarray(pos,pos+nv));
+    pos+=nv;
+    audio.set(bytes.subarray(pos,pos+na),s.audioBytes-start);
+    s.audioBytes+=na;pos+=na;
+ }
+ check(pos===bytes.length,'лишние байты');
+ s.available=clip.packets.length*s.interval;
+ return {start:start/BYTE_RATE,pcm:audio.subarray(0,s.audioBytes-start)};
+}
 
-  get playing() { return this.active !== null; }
-  get name() { return this.active?.name ?? ""; }
-
-  setVolume(v) {
-    this.volume = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
-    // Keep AAC and video on the same media clock even if Web Audio is suspended.
-    this.video.volume = this.volume;
-    this.video.muted = !this.volume;
-  }
-
-  play(path) {
-    this.stop();
-    const name = String(path).replaceAll("\\", "/").split("/").pop().toUpperCase().replace(/\.NAV$/, "");
-    const film = this.films[name], v = this.video;
-    return new Promise(resolve => {
-      const s = this.active = {name, film, resolve, events: new AbortController(), next: 0, attempt: 0};
-      const listen = (el, type, fn) => el.addEventListener(type, fn, {signal: s.events.signal});
-      const fail = err => this.finish(s, true, err);
-      const pump = () => this.pump(s);
-      try {
-        if (!film?.parts?.length) throw Error("Нет видео " + name);
-        v.style.top = film.height === 248 ? "62px" : "0px";
-        v.style.height = film.height + "px";
-        v.muted = !this.volume;
-        this.onFormat?.(film.height);
-        v.hidden = false;
-        listen(v, "error", () => fail(Error(name + ": " + (v.error?.message || "ошибка декодирования"))));
-        listen(v, "ended", () => this.finish(s, false));
-        listen(v, "loadeddata", () => { s.clip = film; });
-        listen(v, "timeupdate", () => {
-          if (s.time !== v.currentTime) {
-            s.time = v.currentTime;
-            this.watch(s);
-          }
-          pump();
-        });
-        this.watch(s);
-        const Source = [globalThis.MediaSource, globalThis.ManagedMediaSource]
-          .find(type => type?.isTypeSupported(film.codec));
-        if (Source) {
-          const source = s.source = new Source();
-          if (Source === globalThis.ManagedMediaSource) {
-            // Required on iOS when no AirPlay fallback URL is present.
-            v.disableRemotePlayback = true;
-            listen(source, "startstreaming", pump);
-          }
-          listen(source, "sourceopen", () => {
-            if (s.buffer) return;
-            try {
-              const buffer = s.buffer = source.addSourceBuffer(film.codec);
-              listen(buffer, "error", () => fail(Error("Повреждено видео " + name)));
-              listen(buffer, "updateend", pump);
-              pump();
-            } catch (err) { fail(err); }
-          });
-          this.attach(s, source);
-        } else {
-          if (!v.canPlayType(film.codec)) throw Error("Браузер не поддерживает " + film.codec);
-          s.parts = [];
-          pump();
-        }
-      } catch (err) { fail(err); }
-    });
-  }
-
-  watch(s) {
-    // Failed media pipelines don't always emit an error. Allow the game to
-    // continue if the browser stops making progress during loading or playback.
-    clearTimeout(s.timer);
-    if (!this.paused) s.timer = setTimeout(() => {
-      this.finish(s, true, Error("Не удалось дождаться видео " + s.name));
-    }, STALL_MS);
-  }
-
-  attach(s, media) {
-    this.video.src = s.url = URL.createObjectURL(media);
-    if (!this.paused) this.start(s);
-  }
-
-  async start(s) {
-    const attempt = ++s.attempt;
-    try {
-      await this.video.play();
-    } catch (err) {
-      if (this.active !== s || s.attempt !== attempt || this.paused) return;
-      if (err.name === "NotAllowedError" && !this.video.muted) {
-        // An in-game cutscene can start long after the last user gesture.
-        this.video.muted = true;
-        const restore = () => { this.video.muted = !this.volume; };
-        for (const type of ["pointerup", "keydown"]) {
-          this.video.ownerDocument.addEventListener(type, restore, {once: true, signal: s.events.signal});
-        }
-        this.start(s);
-      } else this.finish(s, true, err);
-    }
-  }
-
-  async pump(s) {
-    if (this.active !== s || this.paused || s.request || s.complete) return;
-    const {source, buffer, film} = s;
-    try {
-      if (source) {
-        if (!buffer || buffer.updating || source.readyState !== "open") return;
-        if (s.next === film.parts.length) {
-          s.complete = true;
-          source.endOfStream();
-          return;
-        }
-        const b = buffer.buffered, now = this.video.currentTime;
-        if (b.length && b.end(b.length - 1) - now >= AHEAD) return;
-        if (source.streaming === false) return;
-        if (b.length && now - b.start(0) > 12) {
-          buffer.remove(0, now - 6);
-          return;
-        }
+export class StreamMovies extends Movies {
+ constructor(options){
+   super(options);
+   this.films=options.films;
+   this.chunk=options.chunk;
+   this.onError=options.onError||console.warn;
+ }
+ play(path){
+   this.stop();
+   const name=String(path).replaceAll('\\','/').split('/').pop().toUpperCase().replace(/\.NAV$/,'');
+   const film=this.films[name];
+   return new Promise(resolve=>{
+     const s=this.active={name,film,resolve,next:0,started:null,offset:0,raf:null,available:0,
+       request:null,audioClock:false,sounds:[],buffering:true};
+     if(!film?.parts?.length){this.finish(s,true,Error('Нет ролика '+name));return}
+     this.onFormat?.(film.height);
+     this.draw.clearRect(0,0,this.canvas.width,this.canvas.height);
+     this.pump(s);
+   });
+ }
+ now(s){return s.audioClock?this.context.currentTime:performance.now()/1000}
+ elapsed(s){return s.offset+(s.started===null?0:Math.max(0,this.now(s)-s.started))}
+ async pump(s){
+   if(this.active!==s || this.paused || s.request || s.next>=s.film.parts.length ||
+      s.available-this.elapsed(s)>=AHEAD)return;
+   const request=s.request=new AbortController();
+   const timeout=setTimeout(()=>{
+     if(s.request!==request)return;
+     this.finish(s,true,Error('Не удалось загрузить ролик '+s.name));
+   },MAX_WAIT);
+   try{
+     const [packed,decoder]=await Promise.all([this.chunk(s.film.parts[s.next],request.signal),this.preload()]);
+     if(s.request!==request)return;
+     const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+     const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+     if(this.active!==s||s.request!==request)return;
+     const {pcm,start}=appendPart(s,bytes,decoder);
+     const clip=s.clip;
+     if(pcm.length&&this.context&&this.context.state!=='closed'){
+        const buffer=clip.audioBuffer(this.context,pcm);
+        s.sounds.push({start,end:start+buffer.duration,buffer,node:null});
+     }
+     if(!s.next){
+       s.image=this.draw.createImageData(clip.width,clip.height);
+       s.top=clip.height===248?62:0;
+       this.paint(s,clip.next());
+     }
+     s.next++;
+     if(s.next===s.film.parts.length)
+       check(clip.packets.length===clip.count&&s.audioBytes===clip.pcmLength,'оборванный ролик');
+     s.request=null;
+     if(s.started===null)this.start(s);
+     else this.schedule(s);
+     this.pump(s);
+   }catch(e){
+     if(!request.signal.aborted)this.finish(s,true,e);
+   }finally{clearTimeout(timeout)}
+ }
+ // A single audio clock drives the entire sequence. Schedule consecutive
+ // buffers at their original sample positions, including the short final
+ // block. A few take-off clips have a silent tail with real video frames.
+ schedule(s){
+   if(!s.audioClock||s.started===null)return;
+   const origin=s.started-s.offset,now=this.context.currentTime;
+   for(const part of s.sounds){
+      if(part.node||origin+part.end<=now)continue;
+      const node=part.node=this.context.createBufferSource();
+      node.buffer=part.buffer;
+      node.connect(this.gain);
+      const at=origin+part.start;
+      node.start(Math.max(at,now),Math.max(0,now-at));
+   }
+ }
+ start(s){
+   if(this.paused||!s.clip||s.started!==null)return;
+   // A pause can happen after the last sample but before the next paint.
+   // Run that paint on resume so the movie still completes.
+   if(s.offset>=s.available && s.available<s.duration)return;
+   s.audioClock=this.context?.state==='running';
+   s.started=this.now(s);
+   s.buffering=false;
+   this.schedule(s);
+   s.raf=requestAnimationFrame(()=>this.update(s));
+ }
+ update(s){
+   if(this.active!==s||this.paused)return;
+   try{
+     const time=Math.min(s.available,this.elapsed(s));
+     const wanted=Math.min(s.clip.packets.length-1,Math.floor(time/s.interval+1e-7));
+     let pixels;
+     const until=performance.now()+10;
+     while(s.clip.decoded<=wanted){
+       pixels=s.clip.next();
+       if(performance.now()>=until)break;
+     }
+     if(pixels)this.paint(s,pixels);
+     while(s.sounds.length&&s.sounds[0].end<=time)s.sounds.shift().node?.disconnect();
+     if(time>=s.duration&&s.clip.decoded===s.clip.count){
+       this.finish(s,false);return;
+     }
+     if(time>=s.available && s.clip.decoded===s.clip.packets.length){
+       this.halt(s);s.offset=s.available;s.buffering=true;
+     }else if(s.audioClock!==(this.context?.state==='running')){
+       this.halt(s);s.offset=time;this.start(s);
+     }else s.raf=requestAnimationFrame(()=>this.update(s));
+     this.pump(s);
+   }catch(e){this.finish(s,true,e)}
+ }
+ halt(s){
+   if(s.raf!==null)cancelAnimationFrame(s.raf);
+   s.raf=null;s.offset=Math.min(this.elapsed(s),s.available);s.started=null;
+   for(const part of s.sounds){
+      if(part.node){
+        try{part.node.stop()}catch{}
+        part.node.disconnect();part.node=null;
       }
-      const request = s.request = new AbortController();
-      let bytes;
-      try {
-        bytes = await this.chunk(film.parts[s.next], request.signal);
-      } catch (err) {
-        if (request.signal.aborted) return;
-        throw err;
-      }
-      if (request.signal.aborted) return;
-      s.request = null;
-      if (!bytes?.byteLength) throw Error("Пустой фрагмент видео " + s.name);
-      this.watch(s);
-      ++s.next;
-      if (buffer) {
-        buffer.appendBuffer(bytes); // updateend triggers the next check
-      } else {
-        // Without MSE, collect only the selected film, one request at a time.
-        s.parts.push(bytes);
-        if (s.next === film.parts.length) {
-          s.complete = true;
-          this.attach(s, new Blob(s.parts, {type: "video/mp4"}));
-          s.parts = null;
-        } else this.pump(s);
-      }
-    } catch (err) { this.finish(s, true, err); }
-  }
-
-  pause(paused = true) {
-    if (this.paused === !!paused) return;
-    this.paused = !!paused;
-    const s = this.active;
-    if (!s) return;
-    this.watch(s);
-    if (this.paused) {
-      s.request?.abort();
-      s.request = null;
-      this.video.pause();
-    } else {
-      if (s.url) this.start(s);
-      this.pump(s);
-    }
-  }
-
-  skip() { if (this.active) this.finish(this.active, true); }
-  stop() { this.skip(); }
-
-  finish(s, skipped, error) {
-    if (this.active !== s) return;
-    this.active = null;
-    clearTimeout(s.timer);
-    s.events.abort();
-    s.request?.abort();
-    const v = this.video;
-    v.pause();
-    v.hidden = true;
-    v.removeAttribute("src");
-    v.load();
-    if (s.url) URL.revokeObjectURL(s.url);
+   }
+ }
+ pause(paused=true){
+   if(this.paused===!!paused)return;
+   this.paused=!!paused;
+   const s=this.active;
+   if(!s)return;
+   if(paused){
+     s.request?.abort();s.request=null;this.halt(s);
+   }else{
+     this.start(s);this.pump(s);
+   }
+ }
+ finish(s,skipped,error){
+    if(s!==this.active)return;
+    this.active=null;
+    s.request?.abort();s.request=null;
+    this.halt(s);
+    this.draw.clearRect(0,0,this.canvas.width,this.canvas.height);
     s.resolve(skipped);
-    if (error) this.onError(error);
-  }
+    if(error)this.onError(error);
+ }
 }

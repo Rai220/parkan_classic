@@ -69,7 +69,6 @@ h2{font:700 15px Arial,sans-serif;letter-spacing:1px;color:#ffe699;margin:0 0 17
  #pad button{font-size:clamp(10px,1.6vw,12px)}
 }
 
-#stream{position:absolute;left:0;width:640px;pointer-events:none;background:black}
 #quality{font:12px system-ui,sans-serif;padding:1px 4px;background:#161320;color:#c9c0d9;border:1px solid #3d374c;border-radius:3px;align-self:center;cursor:pointer}
 #quality:hover,#quality:focus-visible{color:var(--mint);border-color:#786491}
 #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -83,6 +82,5 @@ h2{font:700 15px Arial,sans-serif;letter-spacing:1px;color:#ffe699;margin:0 0 17
 #shell.cinema{height:282px}
 #shell.cinema #screen,#shell.cinema #filmUI{height:248px}
 #shell.cinema #movie{top:-62px}
-#shell.cinema #stream{top:0!important}
 #shell.cinema #view{visibility:hidden}
 #tools #movieFit[aria-pressed=true]{color:var(--mint)}
