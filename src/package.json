@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "type": "module",
+  "name": "parkan-classic-web",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "sh tools/core.sh && sh tools/media/build.sh && python3 tools/notices.py && node tools/pages.mjs",
+    "start": "python3 -m http.server 8765 --bind 127.0.0.1 --directory .."
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}

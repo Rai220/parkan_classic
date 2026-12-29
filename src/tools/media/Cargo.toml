@@ -1,0 +1,22 @@
+[package]
+name = "parkan-nav"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+oxideav-indeo = "=0.0.8"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
+
+[dev-dependencies]
+anyhow = "1.0"
+sha2 = "0.10"

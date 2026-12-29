@@ -1,0 +1,16 @@
+#title,#loading{background-image:var(--navtitle,radial-gradient(ellipse,#16132e,#010204))}
+#source{background:radial-gradient(ellipse at 50% 0,#1f2039,#070710 68%)}
+#source .panel{max-width:435px;padding:27px}
+#source h2{font-size:31px;letter-spacing:6px;color:#bde4ff;margin-bottom:23px}
+#source .light{font-size:12px;color:#bcafcc}
+#source button{background:#26223b;border-color:#786491;padding:10px 20px;font-weight:600;color:var(--mint)}
+.plate,.plate:hover,.plate:focus-visible,.plate.selected,.plate:hover:not(:disabled){
+ font:600 12px/20px system-ui;text-align:center;color:#adfe80;
+ background:linear-gradient(#383044,#171321 35%,#24182d 80%,#51435c);
+ border:1px solid #7a6782;position:relative;
+ box-shadow:0 0 0 1px #1c1022,inset 0 0 0 2px #120f16;
+}
+.plate:before,.plate:after{content:"";position:absolute;top:6px;left:6px;width:8px;height:8px;background:#19431b;box-shadow:0 0 0 1px #897d95}
+.plate:after{left:auto;right:6px}
+.plate.selected,.plate:hover:not(:disabled){color:var(--amber);border-color:#ac97b6}
+.plate.selected:before,.plate.selected:after,.plate:hover:before,.plate:hover:after{background:#d23f31}

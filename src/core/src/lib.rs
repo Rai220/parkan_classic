@@ -1,0 +1,116 @@
+//! One instance per worker. Starting a new campaign creates a fresh worker.
+mod classic;
+mod cpu;
+#[allow(dead_code)]
+mod original;
+#[allow(dead_code)]
+mod starfield;
+use anyhow::{Context, Result, ensure};
+use classic::Game;
+use std::{cell::RefCell, collections::HashMap};
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn report(kind: u32, ptr: *const u8, len: usize);
+    fn put_slot(path: *const u8, len: usize, p: *const u8, n: usize);
+}
+fn send(kind: u32, s: &str) {
+    unsafe { report(kind, s.as_ptr(), s.len()) }
+}
+#[derive(Default)]
+struct Session {
+    staging: Vec<u8>,
+    files: HashMap<String, Vec<u8>>,
+    game: Option<Game>,
+    rgba: Vec<u32>,
+}
+thread_local! {static SESSION:RefCell<Session>=RefCell::new(Session::default());}
+fn run(f: impl FnOnce(&mut Session) -> Result<u32>) -> u32 {
+    SESSION.with_borrow_mut(|s| match f(s) {
+        Ok(n) => n,
+        Err(e) => {
+            send(0, &format!("{e:#}"));
+            u32::MAX
+        }
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn stage(n: usize) -> *mut u8 {
+    SESSION.with_borrow_mut(|s| {
+        s.staging.resize(n, 0);
+        s.staging.as_mut_ptr()
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn add_file(name: usize) -> u32 {
+    run(|s| {
+        let data = std::mem::take(&mut s.staging);
+        let key = std::str::from_utf8(&data[..name])?.to_ascii_uppercase();
+        ensure!(key.len() < 96 && !key.contains(".."), "invalid asset");
+        let mut bytes = data;
+        bytes.copy_within(name.., 0);
+        bytes.truncate(bytes.len() - name);
+        if let Some(g) = &mut s.game {
+            g.supply(key, bytes)?;
+        } else {
+            s.files.insert(key, bytes);
+        }
+        Ok(0)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn start(seed: u32, load: u32) -> u32 {
+    std::panic::set_hook(Box::new(|p| send(0, &p.to_string())));
+    run(|s| {
+        let mut g = Game::new(std::mem::take(&mut s.files), seed)?;
+        send(1, "modules");
+        g.boot()?;
+        g.videos.clear();
+        if load != 0 {
+            g.open_load_slots()?;
+        }
+        s.rgba = vec![0; 640 * 480];
+        s.game = Some(g);
+        Ok(0)
+    })
+}
+fn game(f: impl FnOnce(&mut Game) -> Result<u32>) -> u32 {
+    run(|s| f(s.game.as_mut().context("No game")?))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn step() -> u32 {
+    game(|g| {
+        g.tick()?;
+        g.sync_web();
+        Ok(0)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn message(msg: u32, a: u32, b: u32) -> u32 {
+    game(|g| {
+        g.messages.push_back([msg, a, b]);
+        Ok(0)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn action(cmd: u32, a: u32, b: u32) -> u32 {
+    game(|g| g.action(cmd, a, b))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn state() -> u32 {
+    game(Game::state)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn pixels(cursor: u32) -> u32 {
+    run(|s| {
+        let g = s.game.as_ref().context("No game")?;
+        if cursor == 0 {
+            return Ok(g.pixels.as_ptr() as u32);
+        }
+        s.rgba.copy_from_slice(&g.pixels);
+        g.draw_cursor(&mut s.rgba)?;
+        for c in &mut s.rgba {
+            *c = (*c).swap_bytes() >> 8 | 0xff00_0000;
+        }
+        Ok(s.rgba.as_ptr() as u32)
+    })
+}
