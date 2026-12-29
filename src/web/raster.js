@@ -27,7 +27,41 @@ function round(v) {
  return v|0;
 }
 // NGI32BL indexed texture spans, perspective correction every four pixels.
+// Mode 7 uses the current pixel as the low byte of the palette lookup.
+function masked(addr,a) {
+ const level=addr===0x10105590?8:(addr-0x10104990)/240;
+ if(level<0||level>8||level%1)throw Error('unknown BL'+addr.toString(16));
+ const p=V(a)>>2;
+ let hi=I[p],lo=I[p+1]>>>0;
+ let dhi=I[p+2],dlo=I[p+3]>>>0;
+ const ddhi=I[p+4],ddlo=I[p+5]>>>0;
+ const tex=V(I[p+8])>>2,mask=I[tex+6],source=V(I[tex+5]);
+ const fade=V(I[p+9]),k=8-level;
+ let dest=V(I[p+10]),n=I[p+12];
+
+ while(n>0) {
+    const len=n>=8?4:n;
+    lo=(lo&~255)|len;
+
+    for(let j=0;j<len;j++){
+       const u=mask&hi, q=(u<<k)|(u>>>(32-k));
+       const color=B[source+q];
+       if(color)B[dest]=color>32 ? color : B[fade+(color<<8)+B[dest]];
+       dest++;
+       const sum=(lo>>>0)+dlo;
+       hi=hi+dhi+(sum>=4294967296?1:0)|0;
+       if(level===8) hi&=mask;
+       lo=(sum-1)|0;
+    }
+    const l=dlo+ddlo;
+    dlo=l>>>0;dhi=dhi+ddhi+(l>=4294967296?1:0)|0;
+    n-=len;
+ }
+ eax=(dhi-ddhi)|0;ecx=lo;edx=mask&hi;
+}
+
 function blit(addr,a) {
+ if(addr>=0x10104990&&addr!==0x10105250)return masked(addr,a);
  const level=addr===0x10105250?8:(addr-0x10102c10)/224;
  if(level<0||level>8||level%1)throw Error('unknown BL'+addr.toString(16));
  const p=V(a)>>2;
@@ -6245,7 +6279,6314 @@ function f10016f10(){
 }
 function f10009690(){throw Error("NGI depth buffer full");}
 function f10006f80(){throw Error("Unsupported solid surface");}
+function f10002ed0(){let pc=268447440,t=0,tmp=0; for(;;)switch(pc){
+case 0x10002ed0:
+I[V(esp-=4)>>2]=ebp;
+ebp=esp;
+esp=(t=((esp)&(-0x8))|0);
+eax=I[V(0x10025058)>>2];
+esp=(t=((esp)-(0x60))|0);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+ebp=ecx;
+esi=(t=((esi)^(esi))|0);
+I[V(esp-=4)>>2]=edi;
+t=(eax)-(esi);
+I[V(ebp+0x13c)>>2]=esi;
+if(!t){pc=0x10002efa;continue;}
+eax=(esp+0x28);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=268447482; f10005730();
+case 0x10002efa:
+eax=I[V(ebp+0x4e0)>>2];
+I[V(esp+0x18)>>2]=esi;
+t=(eax)-(esi);
+if(t<=0){pc=0x10003396;continue;}
+ebx=(t=((ebx)^(ebx))|0);
+I[V(esp+0x14)>>2]=0x10;
+if(true){pc=0x10002f1a;continue;}
+case 0x10002f18:
+esi=(t=((esi)^(esi))|0);
+case 0x10002f1a:
+edx=I[V(esp+0x14)>>2];
+I[V(ebp+0x130)>>2]=0x3;
+I[V(ebp+0x148)>>2]=esi;
+I[V(esp+0x1c)>>2]=esi;
+I[V(esp+0x20)>>2]=edx;
+ecx=(ebp+0x328);
+eax=(ebp+0x1c0);
+case 0x10002f42:
+esi=I[V(ebp+0x4dc)>>2];
+edi=I[V(ebp+0x4d4)>>2];
+esi=I[V(edx+esi-0x10)>>2];
+esi=(t=((esi)<<(0x4))|0);
+edi=I[V(edi+esi)>>2];
+I[V(eax-0x4)>>2]=edi;
+edi=I[V(ebp+0x4d4)>>2];
+edi=I[V(edi+esi+0x4)>>2];
+I[V(eax)>>2]=edi;
+edi=I[V(ebp+0x4d4)>>2];
+edi=I[V(edi+esi+0x8)>>2];
+I[V(eax+0x4)>>2]=edi;
+edi=I[V(ebp+0x4dc)>>2];
+edx=I[V(edx+edi)>>2];
+edi=I[V(ebp+0x4d8)>>2];
+I[V(esp+0x24)>>2]=edx;
+edx=(t=((edx)<<(0x4))|0);
+fp[top+1]=F[V(edi+edx)>>2];top++;
+edi=(t=((edi)^(edi))|0);
+F[V(eax+0x18)>>2]=fp[top];
+F[V(eax+0x14)>>2]=fp[top];
+F[V(eax+0x10)>>2]=fp[top];top--;
+I[V(ecx+0x4)>>2]=edi;
+I[V(ecx)>>2]=edi;
+I[V(ecx-0x4)>>2]=edi;
+edi=I[V(ebp+0x4dc)>>2];
+t=(I[V(ebx+edi+0x1c)>>2])-(0x0);
+if(!t){pc=0x10002ff1;continue;}
+edi=I[V(ebp+0x4d4)>>2];
+t=(I[V(edi+esi+0xc)>>2])-(0x0);
+if(!t){pc=0x10002ff1;continue;}
+esi=I[V(esp+0x24)>>2];
+edi=I[V(ebp+0x4d8)>>2];
+esi=(t=((esi)+(1))|0);
+I[V(ebp+0x148)>>2]=0x1;
+esi=(t=((esi)<<(0x4))|0);
+esi=I[V(esi+edi)>>2];
+I[V(ecx-0x4)>>2]=esi;
+esi=I[V(ebp+0x4d8)>>2];
+esi=I[V(esi+edx+0x14)>>2];
+I[V(ecx)>>2]=esi;
+esi=I[V(ebp+0x4d8)>>2];
+edx=I[V(esi+edx+0x18)>>2];
+I[V(ecx+0x4)>>2]=edx;
+case 0x10002ff1:
+esi=I[V(esp+0x1c)>>2];
+edx=I[V(esp+0x20)>>2];
+edi=I[V(ebp+0x130)>>2];
+esi=(t=((esi)+(1))|0);
+edx=(t=((edx)+(0x4))|0);
+eax=(t=((eax)+(0x20))|0);
+ecx=(t=((ecx)+(0x10))|0);
+t=(esi)-(edi);
+I[V(esp+0x1c)>>2]=esi;
+I[V(esp+0x20)>>2]=edx;
+if(t<0){pc=0x10002f42;continue;}
+eax=I[V(ebp+0x4dc)>>2];
+edx=I[V(esp+0x18)>>2];
+edi=I[V(esp+0x14)>>2];
+esi=I[V(ebp+0x4e0)>>2];
+ecx=I[V(ebx+eax+0xc)>>2];
+edx=(t=((edx)+(1))|0);
+ebx=(t=((ebx)+(0x20))|0);
+edi=(t=((edi)+(0x20))|0);
+t=(edx)-(esi);
+I[V(esp+0x18)>>2]=edx;
+I[V(esp+0x14)>>2]=edi;
+if(t>=0){pc=0x10003225;continue;}
+edx=I[V(ebx+eax+0xc)>>2];
+t=(ecx&0x38000000);
+if(!t){pc=0x10003225;continue;}
+t=(edx&0x18000000);
+if(!t){pc=0x10003225;continue;}
+t=(edx&0x4000000);
+if(!t){pc=0x10003225;continue;}
+t=(edx&0x10000000);
+if(!t){pc=0x10003161;continue;}
+esi=(ebp+0x1fc);
+edi=(ebp+0x21c);
+ecx=0x8;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=(ebp+0x344);
+ecx=(ebp+0x354);
+edx=esi;
+edi=I[V(edx)>>2];
+I[V(ecx)>>2]=edi;
+edi=I[V(edx+0x4)>>2];
+I[V(ecx+0x4)>>2]=edi;
+edi=I[V(edx+0x8)>>2];
+I[V(ecx+0x8)>>2]=edi;
+edi=I[V(ebp+0x4d8)>>2];
+edx=I[V(edx+0xc)>>2];
+I[V(ebp+0x34c)>>2]=0x0;
+I[V(ecx+0xc)>>2]=edx;
+ecx=I[V(ebx+eax+0x8)>>2];
+edx=I[V(ebp+0x4d4)>>2];
+I[V(ebp+0x348)>>2]=0x0;
+ecx=(t=((ecx)<<(0x4))|0);
+ecx=(t=((ecx)+(edx))|0);
+I[V(esi)>>2]=0x0;
+edx=I[V(ecx)>>2];
+I[V(ebp+0x1fc)>>2]=edx;
+edx=I[V(ecx+0x4)>>2];
+I[V(ebp+0x200)>>2]=edx;
+edx=I[V(ecx+0x8)>>2];
+I[V(ebp+0x204)>>2]=edx;
+edx=I[V(ebx+eax+0x18)>>2];
+I[V(esp+0x24)>>2]=edx;
+edx=(t=((edx)<<(0x4))|0);
+edx=(t=((edx)+(edi))|0);
+t=(I[V(ebx+eax+0x1c)>>2])-(0x0);
+fp[top+1]=F[V(edx)>>2];top++;
+F[V(ebp+0x218)>>2]=fp[top];
+F[V(ebp+0x214)>>2]=fp[top];
+F[V(ebp+0x210)>>2]=fp[top];top--;
+if(!t){pc=0x10003204;continue;}
+eax=I[V(ecx+0xc)>>2];
+I[V(ebp+0x148)>>2]=0x1;
+t=(eax&eax);
+if(!t){pc=0x10003204;continue;}
+eax=I[V(esp+0x24)>>2];
+eax=(t=((eax)+(1))|0);
+eax=(t=((eax)<<(0x4))|0);
+ecx=I[V(eax+edi)>>2];
+eax=I[V(edx+0x14)>>2];
+I[V(esi)>>2]=ecx;
+ecx=I[V(edx+0x18)>>2];
+I[V(ebp+0x348)>>2]=eax;
+I[V(ebp+0x34c)>>2]=ecx;
+if(true){pc=0x10003204;continue;}
+case 0x10003161:
+ecx=I[V(ebx+eax+0x8)>>2];
+edx=I[V(ebp+0x4d4)>>2];
+ecx=(t=((ecx)<<(0x4))|0);
+ecx=(t=((ecx)+(edx))|0);
+esi=I[V(ebx+eax+0x18)>>2];
+edi=I[V(ebp+0x4d8)>>2];
+I[V(ebp+0x35c)>>2]=0x0;
+edx=I[V(ecx)>>2];
+I[V(ebp+0x358)>>2]=0x0;
+I[V(ebp+0x21c)>>2]=edx;
+edx=I[V(ecx+0x4)>>2];
+I[V(ebp+0x220)>>2]=edx;
+edx=I[V(ecx+0x8)>>2];
+I[V(ebp+0x224)>>2]=edx;
+edx=esi;
+edx=(t=((edx)<<(0x4))|0);
+edx=(t=((edx)+(edi))|0);
+t=(I[V(ebx+eax+0x1c)>>2])-(0x0);
+I[V(ebp+0x354)>>2]=0x0;
+fp[top+1]=F[V(edx)>>2];top++;
+F[V(ebp+0x238)>>2]=fp[top];
+F[V(ebp+0x234)>>2]=fp[top];
+F[V(ebp+0x230)>>2]=fp[top];top--;
+if(!t){pc=0x10003204;continue;}
+eax=I[V(ecx+0xc)>>2];
+I[V(ebp+0x148)>>2]=0x1;
+t=(eax&eax);
+if(!t){pc=0x10003204;continue;}
+ecx=I[V(edx+0x14)>>2];
+edx=I[V(edx+0x18)>>2];
+esi=(t=((esi)+(1))|0);
+I[V(ebp+0x358)>>2]=ecx;
+esi=(t=((esi)<<(0x4))|0);
+I[V(ebp+0x35c)>>2]=edx;
+eax=I[V(esi+edi)>>2];
+I[V(ebp+0x354)>>2]=eax;
+case 0x10003204:
+edx=I[V(esp+0x18)>>2];
+eax=I[V(esp+0x14)>>2];
+edx=(t=((edx)+(1))|0);
+ebx=(t=((ebx)+(0x20))|0);
+eax=(t=((eax)+(0x20))|0);
+I[V(ebp+0x130)>>2]=0x4;
+I[V(esp+0x18)>>2]=edx;
+I[V(esp+0x14)>>2]=eax;
+case 0x10003225:
+ecx=ebp;
+I[V(esp-=4)>>2]=268448300; f100033a0();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10003384;continue;}
+eax=I[V(0x10025058)>>2];
+t=(eax&eax);
+if(!t){pc=0x10003354;continue;}
+eax=I[V(esp+0x68)>>2];
+eax=(t=((eax)-(0x0))|0);
+if(!t){pc=0x10003305;continue;}
+eax=(t=((eax)-(1))|0);
+if(!t){pc=0x100032b0;continue;}
+eax=(t=((eax)-(1))|0);
+if(t){pc=0x10003354;continue;}
+eax=I[V(ebp+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10003354;continue;}
+eax=(ebp+0x1bc);
+case 0x1000326e:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x38),true);
+F[V(eax-0x14)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top+1]=F[V(eax-0x1c)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x48),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x50),true);
+F[V(eax-0x10)>>2]=fp[top];top--;
+t=(ecx)-(I[V(ebp+0x130)>>2]);
+if(t<0){pc=0x1000326e;continue;}
+if(true){pc=0x10003354;continue;}
+case 0x100032b0:
+eax=I[V(ebp+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10003354;continue;}
+eax=(ebp+0x1c4);
+case 0x100032c6:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax-0x8)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x38),true);
+F[V(eax-0x1c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top+1]=F[V(eax-0x28)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x48),true);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x50),true);
+F[V(eax-0x18)>>2]=fp[top];top--;
+t=(ecx)-(I[V(ebp+0x130)>>2]);
+if(t<0){pc=0x100032c6;continue;}
+if(true){pc=0x10003354;continue;}
+case 0x10003305:
+eax=I[V(ebp+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10003354;continue;}
+eax=(ebp+0x1c4);
+case 0x10003317:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax-0x4)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x38),true);
+F[V(eax-0x1c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top+1]=F[V(eax-0x24)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x48),true);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+dv.getFloat64(V(esp+0x50),true);
+F[V(eax-0x18)>>2]=fp[top];top--;
+t=(ecx)-(I[V(ebp+0x130)>>2]);
+if(t<0){pc=0x10003317;continue;}
+case 0x10003354:
+ecx=ebp;
+I[V(esp-=4)>>2]=268448603; f10004eb0();
+eax=I[V(0x10025058)>>2];
+ecx=ebp;
+t=(eax&eax);
+if(!t){pc=0x1000336d;continue;}
+giveBack(0x10003366);
+if(true){pc=0x10003384;continue;}
+case 0x1000336d:
+I[V(esp-=4)>>2]=268448626; f10004f60();
+ecx=ebp;
+I[V(esp-=4)>>2]=268448633; f10005bf0();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10003384;continue;}
+ecx=ebp;
+if(!direct(0x10006420)) giveBack(0x1000337f);I[V(esp-=4)>>2]=268448644; f10006420();
+case 0x10003384:
+eax=I[V(esp+0x18)>>2];
+ecx=I[V(ebp+0x4e0)>>2];
+t=(eax)-(ecx);
+if(t<0){pc=0x10002f18;continue;}
+case 0x10003396:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=ebp;
+ebp=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10002420(){let pc=268444704,t=0,tmp=0; for(;;)switch(pc){
+case 0x10002420:
+esp=(t=((esp)-(0xac))|0);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebp=I[V(esp+0xb8)>>2];
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+ebx=(t=((ebx)^(ebx))|0);
+edi=I[V(ebp+0x120)>>2];
+t=(edi)-(ebx);
+if(!t){pc=0x1000256e;continue;}
+t=(I[V(0x1002918c)>>2])-(0x2);
+if(t){pc=0x1000256e;continue;}
+t=(I[V(esp+0xcc)>>2])-(-0x1);
+if(!t){pc=0x1000256e;continue;}
+esi=I[V(edi)>>2];
+eax=(esp+0x1c);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edi;
+giveBack(0x10002464);
+ecx=(esp+0x20);
+edx=(ebp+0x30);
+eax=I[V(esp+0xcc)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edi;
+giveBack(0x10002479);
+ecx=I[V(ebp+0x120)>>2];
+I[V(ebp+0x120)>>2]=ebx;
+eax=I[V(esp+0x2c)>>2];
+I[V(esp+0x14)>>2]=ecx;
+t=(eax)-(ebx);
+I[V(esp+0x18)>>2]=ebx;
+if(t<=0){pc=0x10002557;continue;}
+I[V(esp+0x10)>>2]=ebx;
+case 0x100024a0:
+edx=I[V(esp+0x28)>>2];
+ecx=I[V(esp+0x10)>>2];
+edi=I[V(esp+0x38)>>2];
+eax=(esp+0x40);
+esi=(edx+ecx+0x10);
+ebx=0x3;
+case 0x100024b9:
+ecx=I[V(esi-0x10)>>2];
+ebp=I[V(esp+0x20)>>2];
+edx=ecx;
+esi=(t=((esi)+(0x4))|0);
+edx=(t=((edx)<<(0x4))|0);
+edx=(t=((edx)+(ebp))|0);
+eax=(t=((eax)+(0x20))|0);
+ebp=I[V(edx)>>2];
+I[V(eax-0x24)>>2]=ebp;
+ebp=I[V(edx+0x4)>>2];
+I[V(eax-0x20)>>2]=ebp;
+edx=I[V(edx+0x8)>>2];
+I[V(eax-0x1c)>>2]=edx;
+edx=I[V(edi+8*ecx)>>2];
+I[V(eax-0x18)>>2]=edx;
+ecx=I[V(edi+8*ecx+0x4)>>2];
+edx=I[V(esp+0x24)>>2];
+I[V(eax-0x14)>>2]=ecx;
+ecx=I[V(esi-0x4)>>2];
+ecx=(t=((ecx)<<(0x4))|0);
+ecx=(t=((ecx)+(edx))|0);
+ebx=(t=((ebx)-(1))|0);
+edx=I[V(ecx)>>2];
+I[V(eax-0x10)>>2]=edx;
+edx=I[V(ecx+0x4)>>2];
+I[V(eax-0xc)>>2]=edx;
+ecx=I[V(ecx+0x8)>>2];
+I[V(eax-0x8)>>2]=ecx;
+if(t){pc=0x100024b9;continue;}
+edx=I[V(esp+0xd4)>>2];
+eax=I[V(esp+0xd0)>>2];
+ecx=I[V(esp+0xcc)>>2];
+ebp=I[V(esp+0xc0)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+edx=(esp+0x48);
+I[V(esp-=4)>>2]=0x3;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=268444983; f10002420();
+eax=I[V(esp+0x18)>>2];
+edx=I[V(esp+0x10)>>2];
+ecx=I[V(esp+0x2c)>>2];
+eax=(t=((eax)+(1))|0);
+edx=(t=((edx)+(0x20))|0);
+t=(eax)-(ecx);
+I[V(esp+0x18)>>2]=eax;
+I[V(esp+0x10)>>2]=edx;
+if(t<0){pc=0x100024a0;continue;}
+case 0x10002557:
+eax=I[V(esp+0x14)>>2];
+I[V(ebp+0x120)>>2]=eax;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=28;return;
+case 0x1000256e:
+esi=I[V(ebp+0x118)>>2];
+t=(esi)-(ebx);
+if(t){pc=0x100025b8;continue;}
+I[V(esp-=4)>>2]=0xa8f0;
+giveBack(0x1000257d);
+esi=eax;
+esp=(t=((esp)+(0x4))|0);
+t=(esi)-(ebx);
+if(!t){pc=0x100025b6;continue;}
+I[V(esi+0x128)>>2]=ebp;
+I[V(esi)>>2]=0x100230fc;
+I[V(ebp+0x118)>>2]=esi;
+ecx=(t=((ecx)^(ecx))|0);
+edi=(esi+0x10);
+case 0x100025a2:
+eax=(ecx+0x20);
+ecx=(t=((ecx)+(1))|0);
+edx=eax>>31;
+I[V(edi)>>2]=eax;
+I[V(edi+0x4)>>2]=edx;
+edi=(t=((edi)+(0x20))|0);
+t=(ecx)-(0x9);
+if(t<0){pc=0x100025a2;continue;}
+if(true){pc=0x100025b8;continue;}
+case 0x100025b6:
+esi=(t=((esi)^(esi))|0);
+case 0x100025b8:
+eax=I[V(esp+0xd0)>>2];
+edi=I[V(esp+0xd4)>>2];
+t=(eax)-(ebx);
+I[V(esi+0x4ac)>>2]=edi;
+I[V(esi+0x144)>>2]=ebx;
+I[V(esi+0x150)>>2]=ebx;
+I[V(esi+0x4b0)>>2]=eax;
+if(!t){pc=0x10002601;continue;}
+edx=I[V(eax+0x10)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(edx)-(ebx);
+edx=I[V(eax+0x14)>>2];
+ecx=(ecx&~255)|(((+(t!==0))&255)<<0);
+edx=(t=((edx)&(-16777217))|0);
+I[V(esi+0x144)>>2]=ecx;
+I[V(esi+0x150)>>2]=edx;
+case 0x10002601:
+eax=I[V(esp+0xcc)>>2];
+I[V(esi+0x140)>>2]=0x1;
+t=(eax)-(-0x1);
+I[V(esi+0x134)>>2]=ebx;
+I[V(esi+0x12c)>>2]=eax;
+I[V(esi+0x14c)>>2]=ebx;
+I[V(esi+0x148)>>2]=ebx;
+if(!t){pc=0x10002641;continue;}
+eax=I[V(esi+0x128)>>2];
+t=(I[V(eax+0x120)>>2])-(ebx);
+if(!t){pc=0x10002641;continue;}
+ebx=(ebx&~255)|(((0x1)&255)<<0);
+if(true){pc=0x10002643;continue;}
+case 0x10002641:
+ebx=(ebx&~255)|((((t=(((ebx>>0&255))^((ebx>>0&255)))|0))&255)<<0);
+case 0x10002643:
+edi=(t=((edi)&(0x100))|0);
+I[V(esp+0x14)>>2]=edi;
+if(!t){pc=0x10002660;continue;}
+ecx=I[V(esp+0xc4)>>2];
+I[V(esp-=4)>>2]=ecx;
+ecx=esi;
+giveBack(0x10002659);
+if(true){pc=0x100026b5;continue;}
+case 0x10002660:
+ecx=I[V(esp+0xc8)>>2];
+edi=I[V(esp+0xc4)>>2];
+t=(ecx)-(0x4);
+if(t<0){pc=0x100026a8;continue;}
+edx=ecx;
+eax=(ecx-0x2);
+edx=(t=((edx)<<(0x5))|0);
+eax=(t=((eax)<<(0x5))|0);
+edx=(t=((edx)+(edi))|0);
+fp[top+1]=F[V(eax+edi)>>2];top++;
+tmp=F[V(edx-0x20)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x100026a8;continue;}
+fp[top+1]=F[V(edx-0x3c)>>2];top++;
+tmp=F[V(edx-0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x100026a8;continue;}
+fp[top+1]=F[V(edx-0x38)>>2];top++;
+tmp=F[V(edx-0x18)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x100026a8;continue;}
+ecx=(t=((ecx)-(1))|0);
+case 0x100026a8:
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edi;
+ecx=esi;
+if(!direct(0x10015220)) giveBack(0x100026ac);I[V(esp-=4)>>2]=268445361; f10015220();
+edi=I[V(esp+0x14)>>2];
+case 0x100026b5:
+ecx=esi;
+I[V(esp-=4)>>2]=268445372; f10005350();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+t=(I[V(esp+0xd4)>>2]&0x10000);
+if(!t){pc=0x10002789;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445404; f100033a0();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445419; f10004eb0();
+edi=I[V(esi+0x130)>>2];
+ecx=edi;
+ecx=(t=((ecx)<<(0x5))|0);
+fp[top+1]=F[V(ecx+esi+0x19c)>>2];top++;
+eax=round(fp[top--]);
+edx=(edi+0xd);
+ebp=eax;
+edx=(t=((edx)<<(0x5))|0);
+fp[top+1]=F[V(edx+esi)>>2];top++;
+eax=round(fp[top--]);
+t=(edi&edi);
+I[V(esp+0x18)>>2]=eax;
+if(t<=0){pc=0x10002875;continue;}
+eax=I[V(esi+0x150)>>2];
+ecx=I[V(esi+0x128)>>2];
+I[V(esp+0x14)>>2]=eax;
+I[V(esp+0x1c)>>2]=ecx;
+esi=(t=((esi)+(0x1c0))|0);
+I[V(esp+0x10)>>2]=edi;
+case 0x1000273c:
+fp[top+1]=F[V(esi-0x4)>>2];top++;
+eax=round(fp[top--]);
+fp[top+1]=F[V(esi)>>2];top++;
+edi=eax;
+eax=round(fp[top--]);
+edx=I[V(esp+0x18)>>2];
+ecx=I[V(esp+0x1c)>>2];
+ebx=eax;
+eax=I[V(esp+0x14)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=-0x1;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+giveBack(0x10002763);
+esi=(t=((esi)+(0x20))|0);
+ebp=edi;
+eax=I[V(esp+0x10)>>2];
+I[V(esp+0x18)>>2]=ebx;
+eax=(t=((eax)-(1))|0);
+I[V(esp+0x10)>>2]=eax;
+if(t){pc=0x1000273c;continue;}
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=28;return;
+case 0x10002789:
+t=((ebx>>0&255)<<24);
+if(!t){pc=0x100027ec;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445588; f100033a0();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445603; f10004eb0();
+ecx=esi;
+ebx=(ebx&~255)|((((t=(((ebx>>0&255))^((ebx>>0&255)))|0))&255)<<0);
+I[V(esp-=4)>>2]=268445612; f10005210();
+t=((eax>>0&255)<<24);
+if(t){pc=0x100027d0;continue;}
+eax=I[V(ebp+0x58)>>2];
+t=(eax&eax);
+if(!t){pc=0x100027c7;continue;}
+eax=I[V(0x10025058)>>2];
+t=(eax&eax);
+if(t){pc=0x100027c7;continue;}
+ecx=ebp;
+if(!direct(0x10001350)) giveBack(0x100027c2);I[V(esp-=4)>>2]=268445639; f10001350();
+case 0x100027c7:
+ecx=esi;
+if(!direct(0x10002d70)) giveBack(0x100027c9);I[V(esp-=4)>>2]=268445646; f10002d70();
+ebx=(ebx&~255)|((((eax>>0&255))&255)<<0);
+case 0x100027d0:
+t=((ebx>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445663; f10002ed0();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=28;return;
+case 0x100027ec:
+t=(I[V(esp+0xcc)>>2])-(-0x1);
+if(t){pc=0x1000280b;continue;}
+eax=I[V(ebp+0x120)>>2];
+t=(eax&eax);
+if(!t){pc=0x1000280b;continue;}
+t=(edi&edi);
+if(t){pc=0x1000280b;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445707; f10008450();
+case 0x1000280b:
+ecx=esi;
+I[V(esp-=4)>>2]=268445714; f100033a0();
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+eax=I[V(0x10025058)>>2];
+t=(eax&eax);
+if(!t){pc=0x10002826;continue;}
+ecx=esi;
+I[V(esp-=4)>>2]=268445734; f10008520();
+case 0x10002826:
+ecx=esi;
+I[V(esp-=4)>>2]=268445741; f10004eb0();
+ecx=esi;
+ebx=(ebx&~255)|((((t=(((ebx>>0&255))^((ebx>>0&255)))|0))&255)<<0);
+I[V(esp-=4)>>2]=268445750; f10005210();
+t=((eax>>0&255)<<24);
+if(t){pc=0x1000286a;continue;}
+eax=I[V(0x10025058)>>2];
+t=(eax&eax);
+if(!t){pc=0x1000284c;continue;}
+ecx=esi;
+giveBack(0x10002845);
+if(true){pc=0x1000286a;continue;}
+case 0x1000284c:
+eax=I[V(ebp+0x58)>>2];
+t=(eax&eax);
+if(!t){pc=0x10002861;continue;}
+ecx=ebp;
+if(!direct(0x10001350)) giveBack(0x10002855);I[V(esp-=4)>>2]=268445786; f10001350();
+ecx=esi;
+I[V(esp-=4)>>2]=268445793; f10004f60();
+case 0x10002861:
+ecx=esi;
+I[V(esp-=4)>>2]=268445800; f10005bf0();
+ebx=(ebx&~255)|((((eax>>0&255))&255)<<0);
+case 0x1000286a:
+t=((ebx>>0&255)<<24);
+if(!t){pc=0x10002875;continue;}
+ecx=esi;
+if(!direct(0x10006420)) giveBack(0x10002870);I[V(esp-=4)>>2]=268445813; f10006420();
+case 0x10002875:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=28;return;
+default:throw Error("unreachable");}}
+function f10014f30(){let pc=268521264,t=0,tmp=0; for(;;)switch(pc){
+case 0x10014f30:
+eax=I[V(esp+0x8)>>2];
+I[V(esp-=4)>>2]=ebx;
+ebx=(t=((ebx)^(ebx))|0);
+t=(eax)-(ebx);
+if(!t){pc=0x10014fe2;continue;}
+ecx=I[V(eax+0x4)>>2];
+eax=I[V(esp+0x8)>>2];
+edx=I[V(esp+0x1c)>>2];
+t=((edx>>0&255)&0x8);
+I[V(eax+0x58)>>2]=ecx;
+if(!t){pc=0x10014f5d;continue;}
+B[V(eax+0x92)]=0x1;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=28;return;
+case 0x10014f5d:
+t=((edx>>0&255)&0x10);
+if(!t){pc=0x10014f6d;continue;}
+B[V(eax+0x92)]=0x2;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=28;return;
+case 0x10014f6d:
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(0x100232c0)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+B[V(eax+0x92)]=(ebx>>0&255);
+eax=I[V(esp+0x18)>>2];
+I[V(ecx+0xc)>>2]=eax;
+I[V(ecx+0x4)>>2]=edx;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x10014fb0;continue;}
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+tmp=F[V(0x100232c0)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x10014fb0;continue;}
+I[V(ecx+0x8)>>2]=0x1;
+I[V(ecx+0x20)>>2]=ebx;
+I[V(ecx+0x1c)>>2]=ebx;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=28;return;
+case 0x10014fb0:
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top]=fp[top]-F[V(esp+0x10)>>2];
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=F[V(0x100232c4)>>2]/fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+I[V(ecx+0x8)>>2]=ebx;
+I[V(ecx+0x20)>>2]=ebx;
+I[V(ecx+0x1c)>>2]=ebx;
+F[V(ecx+0x10)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(ecx+0x14)>>2]=fp[top];top--;
+F[V(ecx+0x18)>>2]=fp[top];top--;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=28;return;
+case 0x10014fe2:
+eax=I[V(esp+0x8)>>2];
+I[V(eax+0x58)>>2]=ebx;
+B[V(eax+0x92)]=(ebx>>0&255);
+ebx=I[V(esp)>>2];esp+=4;
+esp+=28;return;
+default:throw Error("unreachable");}}
+function f10005730(){let pc=268457776,t=0,tmp=0; for(;;)switch(pc){
+case 0x10005730:
+esp=(t=((esp)-(0x38))|0);
+fp[top+1]=F[V(ecx+0x1b4)>>2];top++;
+fp[top+1]=F[V(ecx+0x1b0)>>2];top++;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=Math.abs(fp[top]);
+dv.setFloat64(V(esp+0x30),fp[top],true);top--;
+tmp=dv.getFloat64(V(esp+0x30),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+edi=I[V(esp+0x4c)>>2];
+ebp=0x1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+I[V(edi+0x40)>>2]=0x0;
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10005775;continue;}
+top--;
+fp[top+1]=dv.getFloat64(V(esp+0x40),true);top++;
+I[V(edi+0x40)>>2]=ebp;
+case 0x10005775:
+fp[top+1]=F[V(ecx+0x1b8)>>2];top++;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1000578f;continue;}
+I[V(edi+0x40)>>2]=0x2;
+case 0x1000578f:
+edx=I[V(ecx+0x138)>>2];
+esi=(t=((esi)^(esi))|0);
+t=(edx)-(0x4);
+eax=0x2;
+if(t){pc=0x10005902;continue;}
+fp[top+1]=F[V(ecx+0x3ec)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x42c)>>2];
+fp[top+1]=F[V(ecx+0x3f0)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x430)>>2];
+fp[top+1]=F[V(ecx+0x3f4)>>2];top++;
+esi=(ecx+0x3f0);
+ebp=(t=((ebp)^(ebp))|0);
+fp[top]=fp[top]-F[V(ecx+0x434)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x18)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x28)>>2]=fp[top];top--;
+I[V(esp+0x30)>>2]=ebp;
+edi=(t=((edi)^(edi))|0);
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+fp[top+1]=F[V(esp+0x28)>>2];top++;
+fp[top]=fp[top]*F[V(esp+0x28)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+F[V(esp+0x40)>>2]=fp[top];top--;
+case 0x10005805:
+ebx=(edi+0x1);
+eax=ebx;
+edx=eax>>31;
+eax=(t=((eax)^(edx))|0);
+eax=(t=((eax)-(edx))|0);
+eax=(t=((eax)&(0x3))|0);
+eax=(t=((eax)^(edx))|0);
+eax=(t=((eax)-(edx))|0);
+eax=(t=((eax)<<(0x5))|0);
+eax=(t=((eax)+(ecx))|0);
+fp[top+1]=F[V(eax+0x3ec)>>2];top++;
+fp[top+1]=F[V(eax+0x3f0)>>2];top++;
+fp[top+1]=F[V(eax+0x3f4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(esi-0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(esi)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(esi+0x4)>>2];
+fp[top+1]=fp[top-1];top++;
+fp[top+1]=fp[top-2];top++;
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x20)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x28)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x20)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top-5]=fp[top-5]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-3]=fp[top-3]+fp[top-0];top--;
+F[V(esp+0x38)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x40)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=F[V(esp+0x30)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x100058b2;continue;}
+F[V(esp+0x30)>>2]=fp[top];top--;
+ebp=edi;
+if(true){pc=0x100058b4;continue;}
+case 0x100058b2:
+top--;
+case 0x100058b4:
+eax=I[V(esp+0x14)>>2];
+edx=I[V(esp+0x20)>>2];
+F[V(esp+0x10)>>2]=fp[top];top--;
+I[V(esp+0x18)>>2]=eax;
+eax=I[V(esp+0x38)>>2];
+edi=ebx;
+esi=(t=((esi)+(0x20))|0);
+t=(edi)-(0x4);
+I[V(esp+0x28)>>2]=edx;
+I[V(esp+0x40)>>2]=eax;
+if(t<0){pc=0x10005805;continue;}
+eax=(ebp+0x3);
+edi=I[V(esp+0x4c)>>2];
+edx=eax>>31;
+eax=(t=((eax)^(edx))|0);
+eax=(t=((eax)-(edx))|0);
+eax=(t=((eax)&(0x3))|0);
+eax=(t=((eax)^(edx))|0);
+esi=eax;
+eax=(ebp+0x1);
+esi=(t=((esi)-(edx))|0);
+edx=eax>>31;
+eax=(t=((eax)^(edx))|0);
+eax=(t=((eax)-(edx))|0);
+eax=(t=((eax)&(0x3))|0);
+eax=(t=((eax)^(edx))|0);
+eax=(t=((eax)-(edx))|0);
+case 0x10005902:
+edx=I[V(edi+0x40)>>2];
+edx=(t=((edx)-(0x0))|0);
+if(!t){pc=0x100059c1;continue;}
+edx=(t=((edx)-(1))|0);
+if(!t){pc=0x10005977;continue;}
+edx=(t=((edx)-(1))|0);
+if(t){pc=0x10005a33;continue;}
+edi=ebp;
+ebx=esi;
+edi=(t=((edi)<<(0x5))|0);
+I[V(esp+0x40)>>2]=ebx;
+edi=(t=((edi)+(ecx))|0);
+ebx=eax;
+edx=esi;
+fp[top+1]=F[V(edi+0x3ec)>>2];top++;
+fp[top+1]=F[V(edi+0x3f0)>>2];top++;
+ebx=(t=((ebx)<<(0x5))|0);
+edx=(t=((edx)<<(0x5))|0);
+fp[top+1]=F[V(ebx+ecx+0x3ec)>>2];top++;
+fp[top+1]=F[V(ebx+ecx+0x3f0)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3ec)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3ec)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3f0)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3f0)>>2];
+edi=(ebx+ecx);
+edx=(t=((edx)+(ecx))|0);
+if(true){pc=0x10005a19;continue;}
+case 0x10005977:
+edi=ebp;
+ebx=esi;
+edi=(t=((edi)<<(0x5))|0);
+I[V(esp+0x40)>>2]=ebx;
+edi=(t=((edi)+(ecx))|0);
+ebx=eax;
+edx=esi;
+fp[top+1]=F[V(edi+0x3ec)>>2];top++;
+fp[top+1]=F[V(edi+0x3f4)>>2];top++;
+ebx=(t=((ebx)<<(0x5))|0);
+edx=(t=((edx)<<(0x5))|0);
+fp[top+1]=F[V(ebx+ecx+0x3ec)>>2];top++;
+fp[top+1]=F[V(ebx+ecx+0x3f4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3ec)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3ec)>>2];
+edi=(ebx+ecx);
+edx=(t=((edx)+(ecx))|0);
+if(true){pc=0x10005a09;continue;}
+case 0x100059c1:
+edi=ebp;
+ebx=esi;
+edi=(t=((edi)<<(0x5))|0);
+I[V(esp+0x40)>>2]=ebx;
+edi=(t=((edi)+(ecx))|0);
+ebx=eax;
+edx=esi;
+fp[top+1]=F[V(edi+0x3f0)>>2];top++;
+fp[top+1]=F[V(edi+0x3f4)>>2];top++;
+ebx=(t=((ebx)<<(0x5))|0);
+edx=(t=((edx)<<(0x5))|0);
+fp[top+1]=F[V(ebx+ecx+0x3f0)>>2];top++;
+fp[top+1]=F[V(ebx+ecx+0x3f4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3f0)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(edx+ecx+0x3f0)>>2];
+edi=(ebx+ecx);
+edx=(t=((edx)+(ecx))|0);
+case 0x10005a09:
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3f4)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3f4)>>2];
+case 0x10005a19:
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(esp+0x30),fp[top],true);top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(esp+0x28),fp[top],true);top--;
+edi=I[V(esp+0x4c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(esp+0x38),fp[top],true);top--;
+dv.setFloat64(V(esp+0x40),fp[top],true);top--;
+case 0x10005a33:
+fp[top+1]=dv.getFloat64(V(esp+0x38),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x40),true);top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+ebp=(t=((ebp)<<(0x5))|0);
+eax=(t=((eax)<<(0x5))|0);
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+ebp=(t=((ebp)+(ecx))|0);
+eax=(t=((eax)+(ecx))|0);
+esi=(t=((esi)<<(0x5))|0);
+fp[top]=dv.getFloat64(V(0x100230e0),true)/fp[top];
+edx=(esi+ecx);
+ebx=I[V(edi+0x40)>>2];
+ebx=(t=((ebx)-(0x0))|0);
+fp[top+1]=F[V(ebp+0x3f8)>>2];top++;
+fp[top+1]=F[V(eax+0x3f8)>>2];top++;
+fp[top+1]=F[V(ebp+0x3fc)>>2];top++;
+fp[top+1]=F[V(eax+0x3fc)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3f8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3f8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3fc)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edx+0x3fc)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+dv.setFloat64(V(esp+0x20),fp[top],true);
+fp[top+1]=dv.getFloat64(V(esp+0x20),true);top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+dv.setFloat64(V(esp+0x20),fp[top],true);
+fp[top+1]=dv.getFloat64(V(esp+0x20),true);top++;
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+dv.setFloat64(V(esp+0x20),fp[top],true);
+fp[top+1]=dv.getFloat64(V(esp+0x20),true);top++;
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+dv.setFloat64(V(esp+0x18),fp[top],true);
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+dv.setFloat64(V(esp+0x20),fp[top],true);top--;
+fp[top+1]=dv.getFloat64(V(esp+0x18),true);top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x38),true);
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+fp[top-7]=fp[top-7]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top-5]=fp[top-5]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x38),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x20),true);
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x20),true);
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x20),true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x20),true);
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+dv.setFloat64(V(esp+0x40),fp[top],true);
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+dv.setFloat64(V(esp+0x30),fp[top],true);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(esp+0x38),fp[top],true);
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+dv.setFloat64(V(esp+0x28),fp[top],true);
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+dv.setFloat64(V(edi),fp[top],true);top--;
+dv.setFloat64(V(edi+0x8),fp[top],true);top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(edi+0x18),fp[top],true);top--;
+dv.setFloat64(V(edi+0x20),fp[top],true);top--;
+if(!t){pc=0x10005b92;continue;}
+ebx=(t=((ebx)-(1))|0);
+if(!t){pc=0x10005b84;continue;}
+ebx=(t=((ebx)-(1))|0);
+if(t){pc=0x10005be2;continue;}
+fp[top+1]=F[V(edx+0x3ec)>>2];top++;
+fp[top+1]=F[V(edx+0x3ec)>>2];top++;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+fp[top+1]=F[V(edx+0x3f8)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x38),true);
+fp[top+1]=F[V(edx+0x3f0)>>2];top++;
+fp[top+1]=F[V(edx+0x3fc)>>2];top++;
+fp[top+1]=F[V(edx+0x3f0)>>2];top++;
+if(true){pc=0x10005bc0;continue;}
+case 0x10005b84:
+fp[top+1]=F[V(edx+0x3ec)>>2];top++;
+fp[top+1]=F[V(edx+0x3ec)>>2];top++;
+if(true){pc=0x10005b9e;continue;}
+case 0x10005b92:
+fp[top+1]=F[V(edx+0x3f0)>>2];top++;
+fp[top+1]=F[V(edx+0x3f0)>>2];top++;
+case 0x10005b9e:
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x40),true);
+fp[top+1]=F[V(edx+0x3f8)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x38),true);
+fp[top+1]=F[V(edx+0x3f4)>>2];top++;
+fp[top+1]=F[V(edx+0x3fc)>>2];top++;
+fp[top+1]=F[V(edx+0x3f4)>>2];top++;
+case 0x10005bc0:
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x30),true);
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top-5]=fp[top-5]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*dv.getFloat64(V(esp+0x28),true);
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-3]=fp[top-3]-fp[top-0];top--;
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+dv.setFloat64(V(edi+0x10),fp[top],true);top--;
+dv.setFloat64(V(edi+0x28),fp[top],true);top--;
+case 0x10005be2:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x38))|0);
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f10008520(){let pc=268469536,t=0,tmp=0; for(;;)switch(pc){
+case 0x10008520:
+esp=(t=((esp)-(0x48))|0);
+eax=(esp);
+I[V(esp-=4)>>2]=esi;
+esi=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=268469552; f10005730();
+eax=I[V(esp+0x44)>>2];
+eax=(t=((eax)-(0x0))|0);
+if(!t){pc=0x10008629;continue;}
+eax=(t=((eax)-(1))|0);
+if(!t){pc=0x100085b9;continue;}
+eax=(t=((eax)-(1))|0);
+if(t){pc=0x10008690;continue;}
+eax=I[V(esi+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10008690;continue;}
+fp[top+1]=dv.getFloat64(V(esp+0x2c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x24),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x1c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x14),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0xc),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x4),true);top++;
+eax=(esi+0x1bc);
+case 0x10008575:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-3];
+F[V(eax-0x14)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x1c)>>2];top++;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-5];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-6];
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-6];
+F[V(eax-0x10)>>2]=fp[top];top--;
+t=(ecx)-(I[V(esi+0x130)>>2]);
+if(t<0){pc=0x10008575;continue;}
+top--;
+top--;
+top--;
+top--;
+top--;
+top--;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x48))|0);
+esp+=4;return;
+case 0x100085b9:
+eax=I[V(esi+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10008690;continue;}
+fp[top+1]=dv.getFloat64(V(esp+0x2c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x24),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x1c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x14),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0xc),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x4),true);top++;
+eax=(esi+0x1bc);
+case 0x100085e7:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax+0x8)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-3];
+F[V(eax-0x14)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top+1]=F[V(eax-0x18)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-6];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-5];
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-6];
+F[V(eax-0x10)>>2]=fp[top];top--;
+t=(ecx)-(I[V(esi+0x130)>>2]);
+if(t<0){pc=0x100085e7;continue;}
+top--;
+top--;
+top--;
+top--;
+top--;
+top--;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x48))|0);
+esp+=4;return;
+case 0x10008629:
+eax=I[V(esi+0x130)>>2];
+ecx=(t=((ecx)^(ecx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10008690;continue;}
+fp[top+1]=dv.getFloat64(V(esp+0x2c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x24),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x1c),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x14),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0xc),true);top++;
+fp[top+1]=dv.getFloat64(V(esp+0x4),true);top++;
+eax=(esi+0x1c4);
+case 0x10008653:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax-0x4)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+ecx=(t=((ecx)+(1))|0);
+eax=(t=((eax)+(0x20))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-3];
+F[V(eax-0x1c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax-0x20)>>2];top++;
+fp[top+1]=F[V(eax-0x24)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-5];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-6];
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]+fp[top-6];
+F[V(eax-0x18)>>2]=fp[top];top--;
+t=(ecx)-(I[V(esi+0x130)>>2]);
+if(t<0){pc=0x10008653;continue;}
+top--;
+top--;
+top--;
+top--;
+top--;
+top--;
+case 0x10008690:
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x48))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10008450(){let pc=268469328,t=0,tmp=0; for(;;)switch(pc){
+case 0x10008450:
+esp=(t=((esp)-(0x80))|0);
+edx=(esp);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=esi;
+esi=ecx;
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=edx;
+eax=I[V(esi+0x128)>>2];
+edx=I[V(esi+0x130)>>2];
+I[V(esp-=4)>>2]=edx;
+edx=(esi+0x46c);
+eax=I[V(eax+0x120)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+ecx=I[V(eax)>>2];
+if(I[V(ecx+0x24)>>2]!==0x10a02050) giveBack(0x1000847d);I[V(esp-=4)>>2]=0x10008480;f10a02050();
+eax=I[V(esi+0x130)>>2];
+ebx=(ebx&~255)|((((t=(((ebx>>0&255))^((ebx>>0&255)))|0))&255)<<0);
+edx=(t=((edx)^(edx))|0);
+t=(eax&eax);
+if(t<=0){pc=0x100084cb;continue;}
+edi=(esp+0x4c);
+ecx=(esi+0x1d4);
+case 0x10008498:
+fp[top+1]=F[V(edi-0x40)>>2];top++;
+fp[top+1]=F[V(edi)>>2];top++;
+tmp=F[V(0x100230bc)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+fp[top+1]=fp[top-0];top++;
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(ecx+0x4)>>2]=fp[top];top--;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+F[V(ecx)>>2]=fp[top];top--;
+t=((eax>>8&255)&0x40);
+F[V(ecx-0x4)>>2]=fp[top];top--;
+if(t){pc=0x100084ba;continue;}
+ebx=(ebx&~255)|(((0x1)&255)<<0);
+case 0x100084ba:
+eax=I[V(esi+0x130)>>2];
+edx=(t=((edx)+(1))|0);
+ecx=(t=((ecx)+(0x20))|0);
+edi=(t=((edi)+(0x10))|0);
+t=(edx)-(eax);
+if(t<0){pc=0x10008498;continue;}
+case 0x100084cb:
+t=((ebx>>0&255)<<24);
+if(!t){pc=0x1000850a;continue;}
+eax=I[V(esi+0x130)>>2];
+edx=(t=((edx)^(edx))|0);
+t=(eax&eax);
+I[V(esi+0x148)>>2]=0x1;
+if(t<=0){pc=0x1000850a;continue;}
+ecx=(esp+0x4c);
+eax=(esi+0x328);
+case 0x100084ef:
+fp[top+1]=F[V(ecx)>>2];top++;
+edx=(t=((edx)+(1))|0);
+ecx=(t=((ecx)+(0x10))|0);
+F[V(eax+0x4)>>2]=fp[top];
+F[V(eax)>>2]=fp[top];
+F[V(eax-0x4)>>2]=fp[top];top--;
+edi=I[V(esi+0x130)>>2];
+eax=(t=((eax)+(0x10))|0);
+t=(edx)-(edi);
+if(t<0){pc=0x100084ef;continue;}
+case 0x1000850a:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x80))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10a02050(){let pc=278929488,t=0,tmp=0; for(;;)switch(pc){
+case 0x10a02050:
+I[V(esp-=4)>>2]=ecx;
+eax=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=esi;
+esi=I[V(esp+0x18)>>2];
+t=(eax&eax);
+if(t<=0){pc=0x10a021b1;continue;}
+ecx=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=ebx;
+ebx=I[V(esp+0x18)>>2];
+edi=(ecx+0x8);
+I[V(esp+0x10)>>2]=eax;
+ebp=I[V(ebx+0x30)>>2];
+case 0x10a02077:
+t=(ebp&ebp);
+I[V(esi)>>2]=0x3f4ccccd;
+if(t<=0){pc=0x10a02108;continue;}
+ecx=(ebx+0x40);
+edx=ebp;
+case 0x10a0208a:
+fp[top+1]=F[V(edi-0x4)>>2];top++;
+fp[top+1]=F[V(edi-0x8)>>2];top++;
+fp[top]=fp[top]-F[V(ecx-0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx)>>2];
+fp[top+1]=F[V(edi)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x20)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x18)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x20)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+eax=I[V(ecx+0x18)>>2];
+fp[top+1]=fp[top-2];top++;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+I[V(esp+0x1c)>>2]=eax;
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+fp[top]=fp[top]*F[V(esp+0x1c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top];top--;
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10a020e8;continue;}
+top--;
+fp[top+1]=F[V(0x10a0c01c)>>2];top++;
+if(true){pc=0x10a020fa;continue;}
+case 0x10a020e8:
+fp[top+1]=F[V(ecx+0x1c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-1];
+fp[top-1]=fp[top-1]*fp[top-0];top--;
+fp[top]=F[V(0x10a0c018)>>2]-fp[top];
+fp[top]=fp[top]*F[V(ecx+0xc)>>2];
+case 0x10a020fa:
+fp[top+1]=F[V(esi)>>2];top++;
+fp[top-0]=fp[top-0]+fp[top-1];
+ecx=(t=((ecx)+(0x28))|0);
+edx=(t=((edx)-(1))|0);
+F[V(esi)>>2]=fp[top];top--;
+top--;
+if(t){pc=0x10a0208a;continue;}
+case 0x10a02108:
+eax=I[V(ebx+0x5f8)>>2];
+t=(eax&eax);
+if(!t){pc=0x10a0216e;continue;}
+ecx=I[V(esi)>>2];
+I[V(esp+0x24)>>2]=0x0;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=278929698; f10a01000();
+tmp=F[V(0x10a0c018)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10a02141;continue;}
+fp[top+1]=fp[top-0];top++;
+fp[top]=fp[top]*F[V(ebx+0x53c)>>2];
+fp[top]=F[V(ebx+0x53c)>>2]-fp[top];
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+if(true){pc=0x10a02159;continue;}
+case 0x10a02141:
+fp[top]=fp[top]-F[V(0x10a0c018)>>2];
+fp[top+1]=F[V(0x10a0c018)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(0x10a0c024)>>2];
+F[V(esp+0x24)>>2]=fp[top];top--;
+case 0x10a02159:
+edx=I[V(esp+0x24)>>2];
+F[V(esi)>>2]=fp[top];top--;
+eax=edx;
+ecx=edx;
+I[V(esi+0x48)>>2]=edx;
+I[V(esi+0x44)>>2]=eax;
+I[V(esi+0x40)>>2]=ecx;
+if(true){pc=0x10a02199;continue;}
+case 0x10a0216e:
+fp[top+1]=F[V(ebx+0x53c)>>2];top++;
+fp[top]=fp[top]+F[V(esi)>>2];
+F[V(esp+0x20)>>2]=fp[top];
+edx=I[V(esp+0x20)>>2];
+F[V(esi)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=278929798; f10a01000();
+fp[top]=fp[top]*F[V(0x10a0c028)>>2];
+eax=(t=((eax)^(eax))|0);
+I[V(esi+0x48)>>2]=eax;
+I[V(esi+0x44)>>2]=eax;
+I[V(esi+0x40)>>2]=eax;
+F[V(esi)>>2]=fp[top];top--;
+case 0x10a02199:
+eax=I[V(esp+0x10)>>2];
+esi=(t=((esi)+(0x10))|0);
+edi=(t=((edi)+(0x10))|0);
+eax=(t=((eax)-(1))|0);
+I[V(esp+0x10)>>2]=eax;
+if(t){pc=0x10a02077;continue;}
+ebx=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+edi=I[V(esp)>>2];esp+=4;
+case 0x10a021b1:
+esi=I[V(esp)>>2];esp+=4;
+ecx=I[V(esp)>>2];esp+=4;
+esp+=20;return;
+default:throw Error("unreachable");}}
+function f10b01760(){let pc=279975776,t=0,tmp=0; for(;;)switch(pc){
+case 0x10b01760:
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+esi=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=edi;
+ebp=ecx;
+case 0x10b0176a:
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975794; f10b01660();
+ebx=eax;
+eax=I[V(esi)>>2];
+edi=ebx;
+edi=~edi;
+edi=(t=((edi)&(0x1f))|0);
+t=(eax&eax);
+if(t){pc=0x10b0178c;continue;}
+ecx=I[V(esi+0x4)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x10b0187c;continue;}
+case 0x10b0178c:
+ecx=I[V(ebp+0x10)>>2];
+t=(ecx&ecx);
+if(t){pc=0x10b0181d;continue;}
+t=((ebx>>0&255)&0x1);
+if(!t){pc=0x10b017dc;continue;}
+eax=I[V(esi+0x4)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b017b1;continue;}
+t=(edi&edi);
+if(!t){pc=0x10b017ce;continue;}
+I[V(esp-=4)>>2]=eax;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975855; f10b01760();
+if(true){pc=0x10b017c2;continue;}
+case 0x10b017b1:
+eax=I[V(esi+0x24)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b017c2;continue;}
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975874; f10b01370();
+case 0x10b017c2:
+t=(edi&edi);
+if(!t){pc=0x10b017ce;continue;}
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975886; f10b014c0();
+case 0x10b017ce:
+eax=I[V(esi)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b018e6;continue;}
+esi=eax;
+if(true){pc=0x10b0176a;continue;}
+case 0x10b017dc:
+t=(eax&eax);
+if(!t){pc=0x10b017ee;continue;}
+t=(ebx&ebx);
+if(!t){pc=0x10b0180b;continue;}
+I[V(esp-=4)>>2]=eax;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975916; f10b01760();
+if(true){pc=0x10b017ff;continue;}
+case 0x10b017ee:
+eax=I[V(esi+0x20)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b017ff;continue;}
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975935; f10b01370();
+case 0x10b017ff:
+t=(ebx&ebx);
+if(!t){pc=0x10b0180b;continue;}
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975947; f10b014c0();
+case 0x10b0180b:
+eax=I[V(esi+0x4)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b018fe;continue;}
+esi=eax;
+if(true){pc=0x10b0176a;continue;}
+case 0x10b0181d:
+t=((ebx>>0&255)&0x1);
+if(!t){pc=0x10b0184e;continue;}
+t=(eax&eax);
+if(!t){pc=0x10b0182e;continue;}
+I[V(esp-=4)>>2]=eax;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975982; f10b01760();
+case 0x10b0182e:
+t=(edi&edi);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279975998; f10b014c0();
+esi=I[V(esi+0x4)>>2];
+t=(esi&esi);
+if(!t){pc=0x10b0190f;continue;}
+if(true){pc=0x10b0176a;continue;}
+case 0x10b0184e:
+eax=I[V(esi+0x4)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b0185d;continue;}
+I[V(esp-=4)>>2]=eax;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976029; f10b01760();
+case 0x10b0185d:
+t=(ebx&ebx);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976045; f10b014c0();
+esi=I[V(esi)>>2];
+t=(esi&esi);
+if(!t){pc=0x10b0190f;continue;}
+if(true){pc=0x10b0176a;continue;}
+case 0x10b0187c:
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976068; f10b014c0();
+eax=I[V(ebp+0x10)>>2];
+t=(eax&eax);
+if(t){pc=0x10b0190f;continue;}
+t=((ebx>>0&255)&0x1);
+if(!t){pc=0x10b018bd;continue;}
+eax=I[V(esi+0x24)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b018e6;continue;}
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976101; f10b01370();
+eax=I[V(esi+0x20)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976118; f10b01370();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x10b018bd:
+eax=I[V(esi+0x20)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b018ce;continue;}
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976142; f10b01370();
+case 0x10b018ce:
+eax=I[V(esi+0x24)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976159; f10b01370();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x10b018e6:
+eax=I[V(esi+0x20)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976183; f10b01370();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x10b018fe:
+eax=I[V(esi+0x24)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b0190f;continue;}
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+ecx=ebp;
+I[V(esp-=4)>>2]=279976207; f10b01370();
+case 0x10b0190f:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f10b01660(){let pc=279975520,t=0,tmp=0; for(;;)switch(pc){
+case 0x10b01660:
+fp[top+1]=F[V(ecx+0x58)>>2];top++;
+edx=I[V(esp+0x4)>>2];
+I[V(esp-=4)>>2]=esi;
+fp[top+1]=F[V(ecx+0x44)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(edx+0x14)>>2];
+fp[top+1]=F[V(ecx+0x6c)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+esi=(t=((esi)^(esi))|0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0x1c)>>2];
+tmp=dv.getFloat64(V(0x10b07028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10b01696;continue;}
+esi=0x1;
+case 0x10b01696:
+fp[top+1]=F[V(ecx+0x5c)>>2];top++;
+fp[top+1]=F[V(ecx+0x48)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x10)>>2];
+fp[top+1]=F[V(ecx+0x70)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0x1c)>>2];
+tmp=dv.getFloat64(V(0x10b07028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10b016c7;continue;}
+esi=(t=((esi)|(0x2))|0);
+case 0x10b016c7:
+fp[top+1]=F[V(ecx+0x60)>>2];top++;
+fp[top+1]=F[V(ecx+0x4c)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x10)>>2];
+fp[top+1]=F[V(ecx+0x74)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0x1c)>>2];
+tmp=dv.getFloat64(V(0x10b07028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10b016f8;continue;}
+esi=(t=((esi)|(0x4))|0);
+case 0x10b016f8:
+fp[top+1]=F[V(ecx+0x64)>>2];top++;
+fp[top+1]=F[V(ecx+0x50)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x10)>>2];
+fp[top+1]=F[V(ecx+0x78)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0x1c)>>2];
+tmp=dv.getFloat64(V(0x10b07028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10b01729;continue;}
+esi=(t=((esi)|(0x8))|0);
+case 0x10b01729:
+fp[top+1]=F[V(ecx+0x68)>>2];top++;
+fp[top+1]=F[V(ecx+0x54)>>2];top++;
+fp[top]=fp[top]*F[V(edx+0x10)>>2];
+fp[top+1]=F[V(ecx+0x7c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0x1c)>>2];
+tmp=dv.getFloat64(V(0x10b07028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10b0175a;continue;}
+esi=(t=((esi)|(0x10))|0);
+case 0x10b0175a:
+eax=esi;
+esi=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f10b014c0(){let pc=279975104,t=0,tmp=0; for(;;)switch(pc){
+case 0x10b014c0:
+eax=I[V(ecx+0x14)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+t=(eax&eax);
+I[V(esp-=4)>>2]=edi;
+if(!t){pc=0x10b01519;continue;}
+edi=I[V(esp+0x14)>>2];
+eax=(t=((eax)^(eax))|0);
+edx=I[V(edi+0xc)>>2];
+esi=(edi+0xc);
+t=(edx&edx);
+if(t<=0){pc=0x10b01544;continue;}
+case 0x10b014db:
+ebp=I[V(ecx+0x30)>>2];
+edx=I[V(edi+0x8)>>2];
+ebx=eax;
+edx=I[V(edx+4*eax)>>2];
+ebx=(t=((ebx)+(ebp))|0);
+ebp=I[V(ecx+0x20)>>2];
+I[V(ebp+4*ebx)>>2]=edx;
+edx=I[V(edi+0x8)>>2];
+ebx=I[V(ecx+0x24)>>2];
+edx=I[V(edx+4*eax)>>2];
+edx=(ebx+2*edx);
+ebx=(ebx&~255)|(((B[V(edx)])&255)<<0);
+ebx=(ebx&~255)|((((t=(((ebx>>0&255))+(1))|0))&255)<<0);
+eax=(t=((eax)+(1))|0);
+B[V(edx)]=(ebx>>0&255);
+edx=I[V(esi)>>2];
+t=(eax)-(edx);
+if(t<0){pc=0x10b014db;continue;}
+eax=edx;
+edx=I[V(ecx+0x30)>>2];
+edx=(t=((edx)+(eax))|0);
+I[V(ecx+0x30)>>2]=edx;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x10b01519:
+edx=I[V(esp+0x14)>>2];
+eax=(t=((eax)^(eax))|0);
+edi=I[V(edx+0xc)>>2];
+esi=(edx+0xc);
+t=(edi&edi);
+if(t<=0){pc=0x10b01544;continue;}
+case 0x10b01529:
+ebp=I[V(ecx+0x30)>>2];
+edi=I[V(edx+0x8)>>2];
+ebx=eax;
+edi=I[V(edi+4*eax)>>2];
+ebx=(t=((ebx)+(ebp))|0);
+ebp=I[V(ecx+0x20)>>2];
+eax=(t=((eax)+(1))|0);
+I[V(ebp+4*ebx)>>2]=edi;
+edi=I[V(esi)>>2];
+t=(eax)-(edi);
+if(t<0){pc=0x10b01529;continue;}
+case 0x10b01544:
+eax=I[V(esi)>>2];
+edx=I[V(ecx+0x30)>>2];
+edi=I[V(esp)>>2];esp+=4;
+edx=(t=((edx)+(eax))|0);
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+I[V(ecx+0x30)>>2]=edx;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f10b01370(){let pc=279974768,t=0,tmp=0; for(;;)switch(pc){
+case 0x10b01370:
+esp=(t=((esp)-(0x10))|0);
+eax=I[V(ecx+0x28)>>2];
+I[V(esp-=4)>>2]=ebp;
+ebp=(t=((ebp)^(ebp))|0);
+t=(eax&eax);
+I[V(esp+0xc)>>2]=ebp;
+if(t<=0){pc=0x10b014a3;continue;}
+I[V(esp-=4)>>2]=edi;
+eax=(t=((eax)^(eax))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=ebx;
+I[V(esp+0x1c)>>2]=eax;
+case 0x10b0138e:
+eax=(t=((eax)+(I[V(ecx+0xc)>>2]))|0);
+edi=I[V(eax+0xc)>>2];
+t=(edi)-(-0x1);
+if(!t){pc=0x10b01481;continue;}
+edx=I[V(esp+0x24)>>2];
+esi=I[V(eax+0x10)>>2];
+t=(esi)-(edx);
+if(t){pc=0x10b013b3;continue;}
+edx=I[V(esp+0x28)>>2];
+esi=I[V(eax+0x14)>>2];
+t=(esi)-(edx);
+if(!t){pc=0x10b013bd;continue;}
+case 0x10b013b3:
+t=(I[V(ecx+0x10)>>2])-(0x1);
+if(t){pc=0x10b01481;continue;}
+case 0x10b013bd:
+fp[top+1]=F[V(ecx+0x58)>>2];top++;
+fp[top+1]=F[V(ecx+0x44)>>2];top++;
+fp[top]=fp[top]-F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(eax+0x4)>>2];
+fp[top+1]=F[V(ecx+0x6c)>>2];top++;
+fp[top]=fp[top]-F[V(eax+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+fp[top+1]=fp[top-2];top++;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+t=(ebp&ebp);
+ebx=0x0;
+edx=ebp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-1]=fp[top];top--;
+if(t<=0){pc=0x10b01456;continue;}
+case 0x10b013ff:
+eax=I[V(ecx+0x18)>>2];
+tmp=F[V(eax+4*edx-0x4)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+esi=(eax+4*edx);
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10b0142c;continue;}
+eax=I[V(esi-0x4)>>2];
+I[V(esi)>>2]=eax;
+eax=I[V(ecx+0x30)>>2];
+esi=I[V(ecx+0x20)>>2];
+eax=(t=((eax)+(edx))|0);
+edx=(t=((edx)-(1))|0);
+eax=(esi+4*eax);
+t=(edx&edx);
+esi=I[V(eax-0x4)>>2];
+I[V(eax)>>2]=esi;
+if(t>0){pc=0x10b013ff;continue;}
+if(true){pc=0x10b01456;continue;}
+case 0x10b0142c:
+eax=I[V(ecx+0x18)>>2];
+F[V(eax+4*edx)>>2]=fp[top];
+eax=I[V(ecx+0x30)>>2];
+eax=(t=((eax)+(edx))|0);
+edx=I[V(ecx+0x20)>>2];
+I[V(edx+4*eax)>>2]=edi;
+eax=I[V(ecx+0x14)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b01451;continue;}
+eax=I[V(ecx+0x24)>>2];
+edx=(edx&~255)|(((B[V(eax+2*edi)])&255)<<0);
+eax=(eax+2*edi);
+edx=(edx&~255)|((((t=(((edx>>0&255))+(1))|0))&255)<<0);
+B[V(eax)]=(edx>>0&255);
+case 0x10b01451:
+ebx=0x1;
+case 0x10b01456:
+t=(ebx&ebx);
+if(t){pc=0x10b0147e;continue;}
+edx=I[V(ecx+0x18)>>2];
+eax=I[V(ecx+0x30)>>2];
+F[V(edx)>>2]=fp[top];top--;
+edx=I[V(ecx+0x20)>>2];
+I[V(edx+4*eax)>>2]=edi;
+eax=I[V(ecx+0x14)>>2];
+t=(eax&eax);
+if(!t){pc=0x10b01480;continue;}
+eax=I[V(ecx+0x24)>>2];
+edx=(edx&~255)|(((B[V(eax+2*edi)])&255)<<0);
+eax=(eax+2*edi);
+edx=(edx&~255)|((((t=(((edx>>0&255))+(1))|0))&255)<<0);
+B[V(eax)]=(edx>>0&255);
+if(true){pc=0x10b01480;continue;}
+case 0x10b0147e:
+top--;
+case 0x10b01480:
+ebp=(t=((ebp)+(1))|0);
+case 0x10b01481:
+edx=I[V(esp+0x18)>>2];
+eax=I[V(esp+0x1c)>>2];
+esi=I[V(ecx+0x28)>>2];
+edx=(t=((edx)+(1))|0);
+eax=(t=((eax)+(0x18))|0);
+t=(edx)-(esi);
+I[V(esp+0x18)>>2]=edx;
+I[V(esp+0x1c)>>2]=eax;
+if(t<0){pc=0x10b0138e;continue;}
+ebx=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+edi=I[V(esp)>>2];esp+=4;
+case 0x10b014a3:
+eax=I[V(ecx+0x30)>>2];
+eax=(t=((eax)+(ebp))|0);
+ebp=I[V(esp)>>2];esp+=4;
+I[V(ecx+0x30)>>2]=eax;
+esp=(t=((esp)+(0x10))|0);
+esp+=12;return;
+default:throw Error("unreachable");}}
+function f10b01aa0(){let pc=279976608,t=0,tmp=0; for(;;)switch(pc){
+case 0x10b01aa0:
+eax=I[V(ecx+0x30)>>2];
+esp=(t=((esp)-(0x8))|0);
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=edi;
+ebp=(t=((ebp)^(ebp))|0);
+edi=(t=((edi)^(edi))|0);
+t=(eax&eax);
+if(t<=0){pc=0x10b01b1b;continue;}
+I[V(esp-=4)>>2]=esi;
+esi=I[V(ecx+0x20)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp+0x10)>>2]=esi;
+I[V(esp+0x14)>>2]=eax;
+case 0x10b01abd:
+eax=I[V(esp+0x10)>>2];
+ebx=I[V(ecx+0x24)>>2];
+edx=(t=((edx)^(edx))|0);
+eax=I[V(eax)>>2];
+edx=(edx&~255)|(((B[V(ebx+2*eax)])&255)<<0);
+edx=(t=((edx)-(1))|0);
+if(t<0){pc=0x10b01b03;continue;}
+t=(edx&edx);
+if(t){pc=0x10b01aea;continue;}
+t=(ebp&ebp);
+if(t){pc=0x10b01adb;continue;}
+eax=(t=((eax)|(0x10000000))|0);
+case 0x10b01adb:
+ebx=I[V(ecx+0x40)>>2];
+I[V(esi)>>2]=eax;
+ebx=(t=((ebx)+(1))|0);
+edi=(t=((edi)+(1))|0);
+I[V(ecx+0x40)>>2]=ebx;
+esi=(t=((esi)+(0x4))|0);
+if(true){pc=0x10b01b03;continue;}
+case 0x10b01aea:
+t=(B[V(ebx+2*eax+0x1)])-(0x0);
+ebx=(ebx+2*eax+0x1);
+if(!t){pc=0x10b01af8;continue;}
+ebp=(t=((ebp)-(1))|0);
+if(true){pc=0x10b01b03;continue;}
+case 0x10b01af8:
+I[V(esi)>>2]=eax;
+edi=(t=((edi)+(1))|0);
+esi=(t=((esi)+(0x4))|0);
+B[V(ebx)]=0x1;
+ebp=(t=((ebp)+(edx))|0);
+case 0x10b01b03:
+edx=I[V(esp+0x10)>>2];
+eax=I[V(esp+0x14)>>2];
+edx=(t=((edx)+(0x4))|0);
+eax=(t=((eax)-(1))|0);
+I[V(esp+0x10)>>2]=edx;
+I[V(esp+0x14)>>2]=eax;
+if(t){pc=0x10b01abd;continue;}
+ebx=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+case 0x10b01b1b:
+I[V(ecx+0x30)>>2]=edi;
+edi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x8))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10709020(){let pc=275812384,t=0,tmp=0; for(;;)switch(pc){
+case 0x10709020:
+esp=(t=((esp)-(0xbc))|0);
+I[V(esp-=4)>>2]=ebx;
+ebx=I[V(esp+0xc4)>>2];
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+eax=I[V(ebx)>>2];
+I[V(esp-=4)>>2]=edi;
+t=(eax&eax);
+I[V(esp+0x10)>>2]=eax;
+if(t<=0){pc=0x10709046;continue;}
+esi=(ebx+0x4);
+ecx=eax;
+edi=(esp+0x1c);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+case 0x10709046:
+esi=I[V(ebx+0x24)>>2];
+t=(esi&esi);
+I[V(esp+0x18)>>2]=esi;
+if(t>=0){pc=0x10709061;continue;}
+ecx=esi;
+I[V(esp+0x3c)>>2]=0x0;
+ecx=(-ecx)|0;
+I[V(esp+0x40)>>2]=ecx;
+case 0x10709061:
+t=(eax&eax);
+if(t<=0){pc=0x10709105;continue;}
+edx=(esp+0x60);
+ebp=(esp+0x1c);
+ebx=(t=((ebx)+(0x38))|0);
+I[V(esp+0x14)>>2]=eax;
+case 0x10709078:
+esi=I[V(ebp)>>2];
+ecx=I[V(esp+0xd4)>>2];
+eax=I[V(ebx-0x10)>>2];
+edi=(edx-0x14);
+fp[top+1]=F[V(ebx-0x24)>>2];top++;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(ecx))|0);
+ecx=0x8;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+ecx=I[V(ebx)>>2];
+I[V(edx-0x8)>>2]=eax;
+eax=I[V(esp+0xdc)>>2];
+I[V(edx-0x4)>>2]=ecx;
+F[V(edx)>>2]=fp[top];
+t=(eax&eax);
+if(!t){pc=0x107090e0;continue;}
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+tmp=F[V(0x10739038)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+F[V(edx)>>2]=fp[top];
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x107090cb;continue;}
+top--;
+I[V(edx)>>2]=0x0;
+if(true){pc=0x107090e2;continue;}
+case 0x107090cb:
+tmp=F[V(0x1073903c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x107090e2;continue;}
+I[V(edx)>>2]=0x3f800000;
+if(true){pc=0x107090e2;continue;}
+case 0x107090e0:
+top--;
+case 0x107090e2:
+eax=I[V(esp+0x14)>>2];
+ebp=(t=((ebp)+(0x4))|0);
+ebx=(t=((ebx)+(0x4))|0);
+edx=(t=((edx)+(0x20))|0);
+eax=(t=((eax)-(1))|0);
+I[V(esp+0x14)>>2]=eax;
+if(t){pc=0x10709078;continue;}
+esi=I[V(esp+0x18)>>2];
+ebx=I[V(esp+0xd0)>>2];
+eax=I[V(esp+0x10)>>2];
+case 0x10709105:
+ecx=I[V(0x1073b38c)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x107091ee;continue;}
+t=(esi&esi);
+if(t<0){pc=0x10709194;continue;}
+t=(B[V(ebx+0x48)])-(0x1);
+if(t){pc=0x10709162;continue;}
+edx=I[V(0x1073b350)>>2];
+eax=I[V(0x1073b2dc)>>2];
+ecx=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=0x10;
+I[V(esp-=4)>>2]=edx;
+edx=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=0x1081f9a0;
+I[V(esp-=4)>>2]=edx;
+if(!direct(0x10014f30)) giveBack(0x1070913f);I[V(esp-=4)>>2]=275812676; f10014f30();
+eax=I[V(0x1073b294)>>2];
+ecx=I[V(esp+0x10)>>2];
+esi=(t=((esi)<<(0x5))|0);
+eax=(t=((eax)|(0x100002))|0);
+esi=(t=((esi)+(0x107607c8))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=-0x1;
+I[V(esp-=4)>>2]=ecx;
+if(true){pc=0x10709179;continue;}
+case 0x10709162:
+ecx=I[V(0x1073b294)>>2];
+esi=(t=((esi)<<(0x5))|0);
+ecx=(t=((ecx)|(0x2))|0);
+esi=(t=((esi)+(0x107607c8))|0);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=-0x1;
+I[V(esp-=4)>>2]=eax;
+case 0x10709179:
+eax=I[V(0x1081f85c)>>2];
+edx=(esp+0x5c);
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275812745; f10002420();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xbc))|0);
+esp+=4;return;
+case 0x10709194:
+t=(B[V(ebx+0x48)])-(0x1);
+if(t){pc=0x107091c1;continue;}
+ecx=I[V(0x1073b350)>>2];
+edx=I[V(0x1073b2dc)>>2];
+eax=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=0x10;
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=0x1081f9a0;
+I[V(esp-=4)>>2]=ecx;
+if(!direct(0x10014f30)) giveBack(0x107091bc);I[V(esp-=4)>>2]=275812801; f10014f30();
+case 0x107091c1:
+eax=I[V(esp+0x10)>>2];
+edx=(esp+0x2c);
+I[V(esp-=4)>>2]=0x100002;
+I[V(esp-=4)>>2]=edx;
+edx=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=-0x1;
+ecx=(esp+0x58);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275812835; f10002420();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xbc))|0);
+esp+=4;return;
+case 0x107091ee:
+esi=(t=((esi)<<(0x5))|0);
+I[V(esp-=4)>>2]=0x10000;
+edx=(esp+0x50);
+edi=I[V(esi+0x107607dc)>>2];
+ecx=(esi+0x107607c8);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=-0x1;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esi+0x107607dc)>>2]=0x100dd;
+I[V(esp-=4)>>2]=275812896; f10002420();
+I[V(esi+0x107607dc)>>2]=edi;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xbc))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10710010(){let pc=275841040,t=0,tmp=0; for(;;)switch(pc){
+case 0x10710010:
+eax=I[V(esp+0x10)>>2];
+ecx=I[V(esp+0x8)>>2];
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+fp[top+1]=F[V(ecx)>>2];top++;
+fp[top+1]=F[V(ecx+0x4)>>2];top++;
+fp[top+1]=F[V(eax)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+eax=I[V(esp+0xc)>>2];
+ecx=I[V(esp+0x4)>>2];
+fp[top]=fp[top]-F[V(eax+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]*fp[top-0];top--;
+fp[top-2]=fp[top-2]*fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+tmp=F[V(0x10739010)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x10710059;continue;}
+eax=0x1;
+esp+=4;return;
+case 0x10710059:
+eax=(t=((eax)|(-0x1))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10724500(){let pc=275924224,t=0,tmp=0; for(;;)switch(pc){
+case 0x10724500:
+esp=(t=((esp)-(0xa0))|0);
+eax=I[V(0x107678f0)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebp=I[V(esp+0xb0)>>2];
+ebp=(t=((ebp)<<(0x7))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+ecx=(B[V(eax+ebp+0x21)]<<24>>24);
+edx=(B[V(eax+ebp+0x22)]<<24>>24);
+I[V(esp+0x28)>>2]=ecx;
+I[V(esp+0x18)>>2]=edx;
+ecx=(W[V(eax+ebp+0x24)>>1]<<16>>16);
+edx=(B[V(eax+ebp+0x6c)]<<24>>24);
+t=(ecx)-(0x1e);
+I[V(esp+0x24)>>2]=ecx;
+I[V(esp+0x10)>>2]=edx;
+if(t){pc=0x107248a7;continue;}
+I[V(esp-=4)>>2]=275924299; f1072d930();
+edx=eax>>31;
+ecx=0x64;
+tmp=ecx;edx=eax%tmp|0;eax=eax/tmp|0;
+t=(edx)-(0x32);
+if(t>=0){pc=0x1072455d;continue;}
+I[V(esp+0x10)>>2]=(t=((I[V(esp+0x10)>>2])-(0x2))|0);
+case 0x1072455d:
+eax=I[V(0x107678f0)>>2];
+case 0x10724562:
+edx=(W[V(eax+ebp+0x5e)>>1]<<16>>16);
+ebx=(W[V(eax+ebp+0x4)>>1]<<16>>16);
+edi=(W[V(eax+ebp+0x6)>>1]<<16>>16);
+esi=(W[V(eax+ebp)>>1]<<16>>16);
+ecx=(W[V(eax+ebp+0x2)>>1]<<16>>16);
+I[V(esp+0x1c)>>2]=edx;
+edx=(t=((edx)^(edx))|0);
+t=(ebx)-(edi);
+I[V(esp+0x20)>>2]=ecx;
+edx=(edx&~255)|(((+(t!==0))&255)<<0);
+edx=(t=((edx)+(0x3))|0);
+I[V(esp+0x2c)>>2]=edi;
+I[V(esp+0x14)>>2]=edx;
+edx=I[V(0x10778f70)>>2];
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x30);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=I[V(esp+0x20)>>2];
+ecx=0x8;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+edi=(esp+0x50);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=ebx;
+ecx=0x8;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+edi=(esp+0x70);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+fp[top+1]=F[V(eax+ebp+0x28)>>2];top++;
+F[V(esp+0x3c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x2c)>>2];top++;
+F[V(esp+0x40)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x30)>>2];top++;
+F[V(esp+0x5c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x34)>>2];top++;
+F[V(esp+0x60)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x38)>>2];top++;
+ebx=I[V(esp+0x14)>>2];
+F[V(esp+0x7c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x3c)>>2];top++;
+t=(ebx)-(0x4);
+F[V(esp+0x80)>>2]=fp[top];top--;
+if(t){pc=0x10724639;continue;}
+esi=I[V(esp+0x2c)>>2];
+ecx=0x8;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+edi=(esp+0x90);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+fp[top+1]=F[V(eax+ebp+0x40)>>2];top++;
+F[V(esp+0x9c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x44)>>2];top++;
+F[V(esp+0xa0)>>2]=fp[top];top--;
+case 0x10724639:
+esi=I[V(0x10863a6c)>>2];
+edx=I[V(esp+0x18)>>2];
+t=(esi&esi);
+if(t){pc=0x107246c4;continue;}
+t=(edx&edx);
+if(t>=0){pc=0x1072469e;continue;}
+ecx=I[V(esp+0x24)>>2];
+t=(ecx)-(0x32);
+if(t<0){pc=0x10724659;continue;}
+t=(ecx)-(0x3b);
+if(t<=0){pc=0x1072469e;continue;}
+case 0x10724659:
+fp[top+1]=F[V(eax+ebp+0x48)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+t=(ebx)-(0x4);
+F[V(esp+0x44)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x4c)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0x64)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x50)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0x84)>>2]=fp[top];top--;
+if(t){pc=0x107246c4;continue;}
+fp[top+1]=F[V(eax+ebp+0x54)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0xa4)>>2]=fp[top];top--;
+if(true){pc=0x107246c4;continue;}
+case 0x1072469e:
+I[V(esp+0xa4)>>2]=0x3f4ccccd;
+I[V(esp+0x84)>>2]=0x3f4ccccd;
+I[V(esp+0x64)>>2]=0x3f4ccccd;
+I[V(esp+0x44)>>2]=0x3f4ccccd;
+case 0x107246c4:
+ecx=I[V(0x1073b290)>>2];
+ebx=I[V(esp+0xb4)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x107247f5;continue;}
+ecx=I[V(0x10863ad8)>>2];
+t=(ecx&ecx);
+if(t){pc=0x107247d4;continue;}
+ecx=I[V(esp+0x28)>>2];
+ecx=(t=((ecx)<<(0xd))|0);
+t=(B[V(ecx+0x1078e858)])-(0x64);
+if(!t){pc=0x107247ae;continue;}
+t=(edx&edx);
+if(t<0){pc=0x10724711;continue;}
+edi=edx;
+edi=(t=((edi)<<(0xd))|0);
+t=(B[V(edi+0x1078e858)])-(0x64);
+if(!t){pc=0x107247ae;continue;}
+case 0x10724711:
+edi=I[V(0x108639fc)>>2];
+t=(edi&edi);
+if(t){pc=0x107247ae;continue;}
+t=(edx)-(-0x1);
+if(t){pc=0x1072476a;continue;}
+t=(esi&esi);
+if(t){pc=0x1072476a;continue;}
+ecx=(B[V(ecx+0x1078e857)]<<24>>24);
+t=(ecx)-(0x2);
+if(t>0){pc=0x1072473b;continue;}
+ecx=I[V(esp+0x10)>>2];
+ecx=(t=((ecx)-(1))|0);
+if(true){pc=0x10724745;continue;}
+case 0x1072473b:
+t=(ecx)-(0x4);
+if(t<0){pc=0x10724749;continue;}
+ecx=I[V(esp+0x10)>>2];
+ecx=(t=((ecx)+(1))|0);
+case 0x10724745:
+I[V(esp+0x10)>>2]=ecx;
+case 0x10724749:
+ecx=I[V(esp+0x10)>>2];
+t=(ecx&ecx);
+if(t>=0){pc=0x1072475b;continue;}
+I[V(esp+0x10)>>2]=0x0;
+if(true){pc=0x10724772;continue;}
+case 0x1072475b:
+t=(ecx)-(0x6);
+if(t<=0){pc=0x10724772;continue;}
+I[V(esp+0x10)>>2]=0x6;
+if(true){pc=0x10724772;continue;}
+case 0x1072476a:
+I[V(esp+0x10)>>2]=0x3;
+case 0x10724772:
+ecx=I[V(0x10863ab0)>>2];
+eax=(B[V(eax+ebp+0x6d)]<<24>>24);
+t=(ecx&ecx);
+if(!t){pc=0x10724786;continue;}
+eax=0x1;
+case 0x10724786:
+ecx=I[V(0x1073b350)>>2];
+edx=I[V(0x1073b2dc)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=edx;
+edx=I[V(esp+0x1c)>>2];
+I[V(esp-=4)>>2]=ecx;
+eax=(eax+4*edx);
+ecx=(8*eax+0x10854388);
+I[V(esp-=4)>>2]=ecx;
+if(true){pc=0x107247ef;continue;}
+case 0x107247ae:
+fp[top+1]=F[V(0x1073b2dc)>>2];top++;
+edx=I[V(0x1073b350)>>2];
+eax=I[V(0x107f5f54)>>2];
+fp[top]=fp[top]*F[V(0x1073929c)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ecx;
+F[V(esp)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=0x1081f8e8;
+if(true){pc=0x107247ef;continue;}
+case 0x107247d4:
+ecx=I[V(0x1073b350)>>2];
+edx=I[V(0x1073b2dc)>>2];
+eax=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=0x1078c4b8;
+case 0x107247ef:
+I[V(esp-=4)>>2]=ebx;
+if(!direct(0x10014f30)) giveBack(0x107247f0);I[V(esp-=4)>>2]=275924981; f10014f30();
+case 0x107247f5:
+eax=I[V(esp+0xbc)>>2];
+t=(eax&eax);
+if(!t){pc=0x10724811;continue;}
+ecx=I[V(0x108639bc)>>2];
+edx=I[V(esp+0xb8)>>2];
+ecx=(t=((ecx)+(edx))|0);
+if(true){pc=0x10724814;continue;}
+case 0x10724811:
+ecx=(t=((ecx)|(-0x1))|0);
+case 0x10724814:
+eax=I[V(0x1073b38c)>>2];
+t=(eax&eax);
+if(!t){pc=0x10724858;continue;}
+eax=I[V(esp+0xc0)>>2];
+edi=I[V(0x1073b294)>>2];
+eax=(t=((eax)|(edi))|0);
+edx=(esp+0x30);
+I[V(esp-=4)>>2]=eax;
+eax=I[V(esp+0x20)>>2];
+eax=(t=((eax)<<(0x5))|0);
+eax=(t=((eax)+(0x10855d10))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(esp+0x20)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=275925067; f10002420();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xa0))|0);
+esp+=20;return;
+case 0x10724858:
+esi=I[V(esp+0x1c)>>2];
+eax=I[V(esp+0xc0)>>2];
+esi=(t=((esi)<<(0x5))|0);
+eax=(t=((eax)|(0x10000))|0);
+edi=I[V(esi+0x10855d24)>>2];
+edx=(esi+0x10855d10);
+I[V(esp-=4)>>2]=eax;
+eax=I[V(esp+0x18)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ecx;
+ecx=(esp+0x3c);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=ebx;
+I[V(esi+0x10855d24)>>2]=0x1007b;
+I[V(esp-=4)>>2]=275925140; f10002420();
+I[V(esi+0x10855d24)>>2]=edi;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xa0))|0);
+esp+=20;return;
+case 0x107248a7:
+t=(ecx)-(0x1f);
+if(t<0){pc=0x10724562;continue;}
+t=(ecx)-(0x27);
+if(t>0){pc=0x10724562;continue;}
+ecx=(ecx&~255)|(((B[V(eax+ebp+0x6e)])&255)<<0);
+t=((ecx>>0&255)<<24);
+if(t<0){pc=0x10724562;continue;}
+I[V(esp+0x10)>>2]=(t=((I[V(esp+0x10)>>2])-(0x2))|0);
+if(true){pc=0x10724562;continue;}
+default:throw Error("unreachable");}}
+function f107248d0(){let pc=275925200,t=0,tmp=0; for(;;)switch(pc){
+case 0x107248d0:
+esp=(t=((esp)-(0x9c))|0);
+eax=I[V(0x107678f8)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebp=I[V(esp+0xa8)>>2];
+ebp=(t=((ebp)<<(0x7))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+ecx=(B[V(eax+ebp+0x5c)]<<24>>24);
+edx=(B[V(eax+ebp+0x5d)]<<24>>24);
+I[V(esp+0x24)>>2]=ecx;
+I[V(esp+0x1c)>>2]=edx;
+ecx=(W[V(eax+ebp+0x5a)>>1]<<16>>16);
+edx=(B[V(eax+ebp+0x70)]<<24>>24);
+t=(ecx)-(0x1e);
+I[V(esp+0x28)>>2]=ecx;
+I[V(esp+0x10)>>2]=edx;
+if(t){pc=0x10724c8e;continue;}
+I[V(esp-=4)>>2]=275925275; f1072d930();
+edx=eax>>31;
+ecx=0x64;
+tmp=ecx;edx=eax%tmp|0;eax=eax/tmp|0;
+t=(edx)-(0x32);
+if(t>=0){pc=0x1072492d;continue;}
+I[V(esp+0x10)>>2]=(t=((I[V(esp+0x10)>>2])-(0x2))|0);
+case 0x1072492d:
+eax=I[V(0x107678f8)>>2];
+case 0x10724932:
+edx=(W[V(eax+ebp+0x4)>>1]<<16>>16);
+esi=(W[V(eax+ebp)>>1]<<16>>16);
+ecx=(W[V(eax+ebp+0x6)>>1]<<16>>16);
+ebx=(W[V(eax+ebp+0x2)>>1]<<16>>16);
+I[V(esp+0x20)>>2]=edx;
+I[V(esp+0x18)>>2]=ecx;
+edx=(W[V(eax+ebp+0x58)>>1]<<16>>16);
+I[V(esp+0x14)>>2]=edx;
+edx=I[V(0x10778f70)>>2];
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x2c);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=ebx;
+ebx=I[V(esp+0x20)>>2];
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x4c);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=ebx;
+ecx=0x8;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+edi=(esp+0x6c);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=I[V(esp+0x18)>>2];
+ecx=0x8;
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+edi=(esp+0x8c);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+fp[top+1]=F[V(eax+ebp+0x8)>>2];top++;
+F[V(esp+0x38)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0xc)>>2];top++;
+F[V(esp+0x3c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x10)>>2];top++;
+F[V(esp+0x58)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x14)>>2];top++;
+F[V(esp+0x5c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x18)>>2];top++;
+edx=I[V(0x10863a6c)>>2];
+esi=I[V(esp+0x1c)>>2];
+F[V(esp+0x78)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x1c)>>2];top++;
+t=(edx&edx);
+F[V(esp+0x7c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x20)>>2];top++;
+F[V(esp+0x98)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x24)>>2];top++;
+F[V(esp+0x9c)>>2]=fp[top];top--;
+if(t){pc=0x10724a69;continue;}
+t=(esi&esi);
+if(t<0){pc=0x10724a2b;continue;}
+I[V(esp+0xa0)>>2]=0x3f4ccccd;
+I[V(esp+0x80)>>2]=0x3f4ccccd;
+I[V(esp+0x60)>>2]=0x3f4ccccd;
+I[V(esp+0x40)>>2]=0x3f4ccccd;
+if(true){pc=0x10724a69;continue;}
+case 0x10724a2b:
+fp[top+1]=F[V(eax+ebp+0x28)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0x40)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x2c)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0x60)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x30)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0x80)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebp+0x34)>>2];top++;
+fp[top]=fp[top]+F[V(0x108639c0)>>2];
+F[V(esp+0xa0)>>2]=fp[top];top--;
+case 0x10724a69:
+ecx=I[V(0x1073b290)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x10724bca;continue;}
+t=(I[V(esp+0x28)>>2])-(0xc8);
+if(!t){pc=0x10724bb1;continue;}
+ecx=I[V(0x10863ad8)>>2];
+t=(ecx&ecx);
+if(t){pc=0x10724b8e;continue;}
+ecx=I[V(esp+0x24)>>2];
+ecx=(t=((ecx)<<(0xd))|0);
+t=(B[V(ecx+0x1078e858)])-(0x64);
+if(!t){pc=0x10724b61;continue;}
+t=(esi&esi);
+if(t<0){pc=0x10724abd;continue;}
+edi=esi;
+edi=(t=((edi)<<(0xd))|0);
+t=(B[V(edi+0x1078e858)])-(0x64);
+if(!t){pc=0x10724b61;continue;}
+case 0x10724abd:
+edi=I[V(0x108639fc)>>2];
+t=(edi&edi);
+if(t){pc=0x10724b61;continue;}
+t=(esi)-(-0x1);
+if(t){pc=0x10724b16;continue;}
+t=(edx&edx);
+if(t){pc=0x10724b16;continue;}
+ecx=(B[V(ecx+0x1078e857)]<<24>>24);
+t=(ecx)-(0x2);
+if(t>0){pc=0x10724ae7;continue;}
+ecx=I[V(esp+0x10)>>2];
+ecx=(t=((ecx)-(1))|0);
+if(true){pc=0x10724af1;continue;}
+case 0x10724ae7:
+t=(ecx)-(0x4);
+if(t<0){pc=0x10724af5;continue;}
+ecx=I[V(esp+0x10)>>2];
+ecx=(t=((ecx)+(1))|0);
+case 0x10724af1:
+I[V(esp+0x10)>>2]=ecx;
+case 0x10724af5:
+ecx=I[V(esp+0x10)>>2];
+t=(ecx&ecx);
+if(t>=0){pc=0x10724b07;continue;}
+I[V(esp+0x10)>>2]=0x0;
+if(true){pc=0x10724b1e;continue;}
+case 0x10724b07:
+t=(ecx)-(0x6);
+if(t<=0){pc=0x10724b1e;continue;}
+I[V(esp+0x10)>>2]=0x6;
+if(true){pc=0x10724b1e;continue;}
+case 0x10724b16:
+I[V(esp+0x10)>>2]=0x3;
+case 0x10724b1e:
+ecx=I[V(0x10863ab0)>>2];
+eax=(B[V(eax+ebp+0x71)]<<24>>24);
+t=(ecx&ecx);
+if(!t){pc=0x10724b32;continue;}
+eax=0x1;
+case 0x10724b32:
+ecx=I[V(0x1073b350)>>2];
+edx=I[V(0x1073b2dc)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=edx;
+edx=I[V(esp+0x1c)>>2];
+I[V(esp-=4)>>2]=ecx;
+eax=(eax+4*edx);
+edx=I[V(0x1081f85c)>>2];
+ecx=(8*eax+0x10854388);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+if(true){pc=0x10724bc5;continue;}
+case 0x10724b61:
+fp[top+1]=F[V(0x1073b2dc)>>2];top++;
+eax=I[V(0x1073b350)>>2];
+edx=I[V(0x1081f85c)>>2];
+fp[top]=fp[top]*F[V(0x1073929c)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(0x107f5f54)>>2];
+F[V(esp)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=0x1081f8e8;
+I[V(esp-=4)>>2]=edx;
+if(true){pc=0x10724bc5;continue;}
+case 0x10724b8e:
+eax=I[V(0x1073b350)>>2];
+ecx=I[V(0x1073b2dc)>>2];
+edx=I[V(0x1073b2e0)>>2];
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=0x1078c4b8;
+I[V(esp-=4)>>2]=eax;
+if(true){pc=0x10724bc5;continue;}
+case 0x10724bb1:
+ecx=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=0x8;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=0x1078b610;
+I[V(esp-=4)>>2]=ecx;
+case 0x10724bc5:
+if(!direct(0x10014f30)) giveBack(0x10724bc5);I[V(esp-=4)>>2]=275925962; f10014f30();
+case 0x10724bca:
+esi=I[V(esp+0x18)>>2];
+eax=I[V(esp+0xb4)>>2];
+edx=(t=((edx)^(edx))|0);
+t=(ebx)-(esi);
+edx=(edx&~255)|(((+(t!==0))&255)<<0);
+edx=(t=((edx)+(0x3))|0);
+t=(eax&eax);
+if(!t){pc=0x10724bf3;continue;}
+eax=I[V(0x1073b220)>>2];
+ecx=I[V(esp+0xb0)>>2];
+eax=(t=((eax)+(ecx))|0);
+if(true){pc=0x10724bf6;continue;}
+case 0x10724bf3:
+eax=(t=((eax)|(-0x1))|0);
+case 0x10724bf6:
+ecx=I[V(0x1073b38c)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x10724c3d;continue;}
+ecx=I[V(esp+0xb8)>>2];
+ebp=I[V(0x1073b294)>>2];
+ecx=(t=((ecx)|(ebp))|0);
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(esp+0x18)>>2];
+ecx=(t=((ecx)<<(0x5))|0);
+ecx=(t=((ecx)+(0x1085fb28))|0);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=edx;
+edx=(esp+0x3c);
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275926064; f10002420();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x9c))|0);
+esp+=16;return;
+case 0x10724c3d:
+esi=I[V(esp+0x14)>>2];
+ecx=I[V(esp+0xb8)>>2];
+esi=(t=((esi)<<(0x5))|0);
+ecx=(t=((ecx)|(0x10000))|0);
+I[V(esp-=4)>>2]=ecx;
+edi=I[V(esi+0x1085fb3c)>>2];
+ecx=(esi+0x1085fb28);
+I[V(esi+0x1085fb3c)>>2]=0x100dd;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=edx;
+edx=(esp+0x3c);
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275926139; f10002420();
+I[V(esi+0x1085fb3c)>>2]=edi;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x9c))|0);
+esp+=16;return;
+case 0x10724c8e:
+t=(ecx)-(0x1f);
+if(t<0){pc=0x10724932;continue;}
+t=(ecx)-(0x27);
+if(t>0){pc=0x10724932;continue;}
+ecx=(ecx&~255)|(((B[V(eax+ebp+0x72)])&255)<<0);
+t=((ecx>>0&255)<<24);
+if(t<0){pc=0x10724932;continue;}
+I[V(esp+0x10)>>2]=(t=((I[V(esp+0x10)>>2])-(0x2))|0);
+if(true){pc=0x10724932;continue;}
+default:throw Error("unreachable");}}
+function f1072d930(){let pc=275962160,t=0,tmp=0; for(;;)switch(pc){
+case 0x1072d930:
+eax=I[V(0x1073c14c)>>2];
+ecx=(eax+2*eax);
+edx=(eax+4*ecx);
+edx=(t=((edx)<<(0x4))|0);
+edx=(t=((edx)+(eax))|0);
+edx=(t=((edx)<<(0x8))|0);
+edx=(t=((edx)-(eax))|0);
+eax=(eax+4*edx+0x269ec3);
+I[V(0x1073c14c)>>2]=eax;
+eax=(t=((eax)>>(0x10))|0);
+eax=(t=((eax)&(0x7fff))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10901c00(){let pc=277879808,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901c00:
+edx=I[V(esp+0x4)>>2];
+esp=(t=((esp)-(0xc))|0);
+ecx=0x1;
+fp[top+1]=F[V(edx)>>2];top++;
+fp[top+1]=F[V(edx+0x4)>>2];top++;
+fp[top+1]=fp[top-1];top++;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebx=(t=((ebx)^(ebx))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+esi=0x2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901c36;continue;}
+top--;
+fp[top+1]=F[V(edx+0x4)>>2];top++;
+ecx=esi;
+esi=(t=((esi)^(esi))|0);
+case 0x10901c36:
+fp[top+1]=fp[top-0];top++;
+fp[top+1]=F[V(edx+0x8)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=Math.abs(fp[top]);
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901c58;continue;}
+top--;
+fp[top+1]=F[V(edx+0x8)>>2];top++;
+ecx=(t=((ecx)^(ecx))|0);
+esi=0x1;
+case 0x10901c58:
+edx=I[V(esp+0x28)>>2];
+I[V(esp+0x10)>>2]=ebx;
+t=(edx)-(ebx);
+eax=(edx-0x1);
+if(t<=0){pc=0x10901d44;continue;}
+edx=(4*ecx);
+ecx=I[V(esp+0x24)>>2];
+edi=I[V(esp+0x2c)>>2];
+I[V(esp+0x14)>>2]=ebx;
+esi=(t=((esi)<<(0x2))|0);
+ebx=(ecx+edx);
+I[V(esp+0x24)>>2]=ebx;
+ebx=(ecx+esi);
+eax=(t=((eax)<<(0x5))|0);
+I[V(esp+0x20)>>2]=ebx;
+case 0x10901c92:
+fp[top+1]=F[V(edi+esi)>>2];top++;
+edi=I[V(esp+0x24)>>2];
+ebx=(esi+eax);
+I[V(esp+0x18)>>2]=ebx;
+ebx=(edx+eax);
+fp[top+1]=F[V(edi)>>2];top++;
+edi=I[V(esp+0x2c)>>2];
+ebp=(esi+eax);
+I[V(esp+0x18)>>2]=ebx;
+ebx=(edx+eax);
+fp[top+1]=F[V(edi+edx)>>2];top++;
+eax=ebp;
+fp[top+1]=F[V(ecx+eax)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(ecx+eax)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+eax=I[V(esp+0x20)>>2];
+fp[top]=fp[top]-F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+eax=ebx;
+fp[top]=fp[top]-F[V(ecx+eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx+eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-3]=fp[top-3]*fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]*fp[top-0];top--;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-0]=fp[top-0]*fp[top-1];
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x10901d36;continue;}
+ebp=I[V(esp+0x14)>>2];
+ebx=I[V(esp+0x10)>>2];
+eax=ebp;
+ebp=(t=((ebp)+(0x20))|0);
+I[V(esp+0x14)>>2]=ebp;
+ebp=I[V(esp+0x20)>>2];
+ebp=(t=((ebp)+(0x20))|0);
+ebx=(t=((ebx)+(1))|0);
+I[V(esp+0x20)>>2]=ebp;
+ebp=I[V(esp+0x24)>>2];
+ebp=(t=((ebp)+(0x20))|0);
+I[V(esp+0x10)>>2]=ebx;
+I[V(esp+0x24)>>2]=ebp;
+ebp=I[V(esp+0x28)>>2];
+t=(ebx)-(ebp);
+if(t<0){pc=0x10901c92;continue;}
+top--;
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xc))|0);
+esp+=20;return;
+case 0x10901d36:
+top--;
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xc))|0);
+esp+=20;return;
+case 0x10901d44:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=0x1;
+top--;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xc))|0);
+esp+=20;return;
+default:throw Error("unreachable");}}
+function f10901d60(){let pc=277880160,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901d60:
+eax=I[V(esp+0xc)>>2];
+ecx=I[V(esp+0x8)>>2];
+edx=I[V(esp+0x4)>>2];
+fp[top+1]=F[V(eax+0x8)>>2];top++;
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top]=fp[top]-F[V(ecx)>>2];
+fp[top+1]=fp[top-2];top++;
+fp[top+1]=fp[top-2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(edx+0x4)>>2];
+fp[top+1]=F[V(edx)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top+1]=fp[top-0];top++;
+fp[top]=Math.abs(fp[top]);
+tmp=dv.getFloat64(V(0x10907040),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10901db8;continue;}
+top--;
+top--;
+top--;
+top--;
+eax=(t=((eax)^(eax))|0);
+esp+=20;return;
+case 0x10901db8:
+fp[top+1]=F[V(edx+0x8)>>2];top++;
+fp[top+1]=F[V(edx+0x4)>>2];top++;
+fp[top]=fp[top]*F[V(ecx+0x4)>>2];
+fp[top+1]=F[V(edx)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(ecx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=fp[top]+F[V(edx+0xc)>>2];
+edx=-2;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x10901dee;continue;}
+edx=0x1;
+case 0x10901dee:
+fp[top-0]=fp[top-0]/fp[top-1];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901e00;continue;}
+edx=(t=((edx)+(1))|0);
+case 0x10901e00:
+fp[top+1]=fp[top-0];top++;
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-5];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=F[V(ecx)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-4];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=F[V(ecx+0x4)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+eax=edx;
+edx=I[V(esp+0x10)>>2];
+F[V(edx)>>2]=fp[top];top--;
+fp[top]=F[V(ecx+0x8)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(edx+0x4)>>2]=fp[top];top--;
+F[V(edx+0x8)>>2]=fp[top];top--;
+top--;
+top--;
+top--;
+esp+=20;return;
+default:throw Error("unreachable");}}
+function f10901ad0(){let pc=277879504,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901ad0:
+esp=(t=((esp)-(0x6c))|0);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+edi=I[V(esp+0x84)>>2];
+t=(edi&edi);
+if(t<=0){pc=0x10901b3a;continue;}
+eax=I[V(esp+0x80)>>2];
+edx=I[V(esp+0x88)>>2];
+ecx=(esp+0x1c);
+eax=(t=((eax)+(0x8))|0);
+esi=edi;
+case 0x10901af8:
+fp[top+1]=F[V(eax-0x4)>>2];top++;
+fp[top+1]=F[V(eax-0x8)>>2];top++;
+fp[top]=fp[top]-F[V(edx)>>2];
+fp[top+1]=F[V(eax)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8c)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x90)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x94)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(ecx-0x4)>>2]=fp[top];top--;
+eax=(t=((eax)+(0x20))|0);
+F[V(ecx)>>2]=fp[top];top--;
+F[V(ecx+0x4)>>2]=fp[top];top--;
+ecx=(t=((ecx)+(0xc))|0);
+esi=(t=((esi)-(1))|0);
+if(t){pc=0x10901af8;continue;}
+case 0x10901b3a:
+eax=I[V(esp+0x7c)>>2];
+t=(eax&eax);
+if(t){pc=0x10901b54;continue;}
+ecx=(esp+0x18);
+edx=edi;
+I[V(esp-=4)>>2]=ecx;
+ecx=(esp+0x10);
+I[V(esp-=4)>>2]=277879634; f109018a0();
+if(true){pc=0x10901ba0;continue;}
+case 0x10901b54:
+fp[top+1]=F[V(eax)>>2];top++;
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+fp[top+1]=F[V(eax+0x8)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x94)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x94)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x90)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x90)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8c)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0xc)>>2]=fp[top];top--;
+F[V(esp+0x10)>>2]=fp[top];top--;
+F[V(esp+0x14)>>2]=fp[top];top--;
+case 0x10901ba0:
+ebx=I[V(esp+0x98)>>2];
+t=((ebx>>0&255)&0x1);
+if(!t){pc=0x10901bca;continue;}
+ebx=(t=((ebx)&(0x2))|0);
+edx=(esp+0x18);
+I[V(esp-=4)>>2]=ebx;
+ecx=edi;
+I[V(esp-=4)>>2]=277879739; f109014f0();
+eax=(t=((eax)-(1))|0);
+eax=(-eax)|0;
+eax=-(eax!==0);
+eax=(t=((eax)+(1))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x6c))|0);
+esp+=36;return;
+case 0x10901bca:
+edx=ebx;
+ecx=edi;
+edx=(t=((edx)&(0x2))|0);
+I[V(esp-=4)>>2]=edx;
+edx=(esp+0x1c);
+I[V(esp-=4)>>2]=277879771; f109014f0();
+t=(eax)-(-0x1);
+if(t){pc=0x10901bf6;continue;}
+ebx=(t=((ebx)&(0x4))|0);
+eax=(esp+0xc);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=0x1;
+I[V(esp-=4)>>2]=eax;
+edx=(esp+0x24);
+ecx=edi;
+I[V(esp-=4)>>2]=277879798; f10901350();
+case 0x10901bf6:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x6c))|0);
+esp+=36;return;
+default:throw Error("unreachable");}}
+function f109014f0(){let pc=277878000,t=0,tmp=0; for(;;)switch(pc){
+case 0x109014f0:
+eax=I[V(esp+0x4)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebx=(t=((ebx)|(-0x1))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+t=(eax&eax);
+ebp=ecx;
+if(!t){pc=0x109017c0;continue;}
+edi=(t=((edi)^(edi))|0);
+t=(ebp&ebp);
+if(t<=0){pc=0x109015d7;continue;}
+esi=(edx+0x8);
+case 0x10901512:
+ecx=(t=((ecx)^(ecx))|0);
+t=((ebx>>0&255)&0x3);
+if(!t){pc=0x10901552;continue;}
+fp[top+1]=F[V(esi-0x8)>>2];top++;
+t=((ebx>>0&255)&0x1);
+if(!t){pc=0x10901537;continue;}
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901537;continue;}
+top--;
+ecx=0x1;
+if(true){pc=0x10901552;continue;}
+case 0x10901537:
+t=((ebx>>0&255)&0x2);
+if(!t){pc=0x10901550;continue;}
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901552;continue;}
+ecx=0x2;
+if(true){pc=0x10901552;continue;}
+case 0x10901550:
+top--;
+case 0x10901552:
+t=((ebx>>0&255)&0xc);
+if(!t){pc=0x1090158c;continue;}
+fp[top+1]=F[V(esi-0x4)>>2];top++;
+t=((ebx>>0&255)&0x4);
+if(!t){pc=0x10901573;continue;}
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901573;continue;}
+top--;
+ecx=(t=((ecx)|(0x4))|0);
+if(true){pc=0x1090158c;continue;}
+case 0x10901573:
+t=((ebx>>0&255)&0x8);
+if(!t){pc=0x1090158a;continue;}
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1090158c;continue;}
+ecx=(t=((ecx)|(0x8))|0);
+if(true){pc=0x1090158c;continue;}
+case 0x1090158a:
+top--;
+case 0x1090158c:
+t=((ebx>>0&255)&0x30);
+if(!t){pc=0x109015c5;continue;}
+fp[top+1]=F[V(esi)>>2];top++;
+t=((ebx>>0&255)&0x10);
+if(!t){pc=0x109015ac;continue;}
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x109015ac;continue;}
+top--;
+ecx=(t=((ecx)|(0x10))|0);
+if(true){pc=0x109015c5;continue;}
+case 0x109015ac:
+t=((ebx>>0&255)&0x20);
+if(!t){pc=0x109015c3;continue;}
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109015c5;continue;}
+ecx=(t=((ecx)|(0x20))|0);
+if(true){pc=0x109015c5;continue;}
+case 0x109015c3:
+top--;
+case 0x109015c5:
+t=(ecx&ecx);
+ebx=ecx;
+if(!t){pc=0x109015d7;continue;}
+edi=(t=((edi)+(1))|0);
+esi=(t=((esi)+(0xc))|0);
+t=(edi)-(ebp);
+if(t<0){pc=0x10901512;continue;}
+case 0x109015d7:
+t=(ebx&ebx);
+if(!t){pc=0x109015e4;continue;}
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x109015e4:
+ecx=(t=((ecx)|(-0x1))|0);
+ebx=(t=((ebx)^(ebx))|0);
+t=(ebp&ebp);
+if(t<=0){pc=0x10901785;continue;}
+edi=(edx+0x8);
+case 0x109015f4:
+esi=(t=((esi)^(esi))|0);
+t=((ecx>>0&255)&0x3);
+if(!t){pc=0x10901637;continue;}
+fp[top+1]=F[V(edi-0x4)>>2];top++;
+fp[top]=fp[top]+F[V(edi-0x8)>>2];
+t=((ecx>>0&255)&0x1);
+if(!t){pc=0x1090161c;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090161c;continue;}
+top--;
+esi=0x1;
+if(true){pc=0x10901637;continue;}
+case 0x1090161c:
+t=((ecx>>0&255)&0x2);
+if(!t){pc=0x10901635;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901637;continue;}
+esi=0x2;
+if(true){pc=0x10901637;continue;}
+case 0x10901635:
+top--;
+case 0x10901637:
+t=((ecx>>0&255)&0xc);
+if(!t){pc=0x10901674;continue;}
+fp[top+1]=F[V(edi-0x8)>>2];top++;
+fp[top]=fp[top]-F[V(edi-0x4)>>2];
+t=((ecx>>0&255)&0x4);
+if(!t){pc=0x1090165b;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090165b;continue;}
+top--;
+esi=(t=((esi)|(0x4))|0);
+if(true){pc=0x10901674;continue;}
+case 0x1090165b:
+t=((ecx>>0&255)&0x8);
+if(!t){pc=0x10901672;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901674;continue;}
+esi=(t=((esi)|(0x8))|0);
+if(true){pc=0x10901674;continue;}
+case 0x10901672:
+top--;
+case 0x10901674:
+t=((ecx>>0&255)&0x30);
+if(!t){pc=0x109016b0;continue;}
+fp[top+1]=F[V(edi-0x8)>>2];top++;
+fp[top]=fp[top]+F[V(edi)>>2];
+t=((ecx>>0&255)&0x10);
+if(!t){pc=0x10901697;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901697;continue;}
+top--;
+esi=(t=((esi)|(0x10))|0);
+if(true){pc=0x109016b0;continue;}
+case 0x10901697:
+t=((ecx>>0&255)&0x20);
+if(!t){pc=0x109016ae;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109016b0;continue;}
+esi=(t=((esi)|(0x20))|0);
+if(true){pc=0x109016b0;continue;}
+case 0x109016ae:
+top--;
+case 0x109016b0:
+t=((ecx>>0&255)&-0x40);
+if(!t){pc=0x109016ef;continue;}
+fp[top+1]=F[V(edi-0x8)>>2];top++;
+fp[top]=fp[top]-F[V(edi)>>2];
+t=((ecx>>0&255)&0x40);
+if(!t){pc=0x109016d3;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x109016d3;continue;}
+top--;
+esi=(t=((esi)|(0x40))|0);
+if(true){pc=0x109016ef;continue;}
+case 0x109016d3:
+t=((ecx>>0&255)&-0x80);
+if(!t){pc=0x109016ed;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109016ef;continue;}
+esi=(t=((esi)|(0x80))|0);
+if(true){pc=0x109016ef;continue;}
+case 0x109016ed:
+top--;
+case 0x109016ef:
+t=((ecx>>8&255)&0x3);
+if(!t){pc=0x10901731;continue;}
+fp[top+1]=F[V(edi-0x4)>>2];top++;
+fp[top]=fp[top]+F[V(edi)>>2];
+t=((ecx>>8&255)&0x1);
+if(!t){pc=0x10901715;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901715;continue;}
+top--;
+esi=(t=((esi)|(0x100))|0);
+if(true){pc=0x10901731;continue;}
+case 0x10901715:
+t=((ecx>>8&255)&0x2);
+if(!t){pc=0x1090172f;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901731;continue;}
+esi=(t=((esi)|(0x200))|0);
+if(true){pc=0x10901731;continue;}
+case 0x1090172f:
+top--;
+case 0x10901731:
+t=((ecx>>8&255)&0xc);
+if(!t){pc=0x10901773;continue;}
+fp[top+1]=F[V(edi-0x4)>>2];top++;
+fp[top]=fp[top]-F[V(edi)>>2];
+t=((ecx>>8&255)&0x4);
+if(!t){pc=0x10901757;continue;}
+tmp=dv.getFloat64(V(0x10907020),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901757;continue;}
+top--;
+esi=(t=((esi)|(0x400))|0);
+if(true){pc=0x10901773;continue;}
+case 0x10901757:
+t=((ecx>>8&255)&0x8);
+if(!t){pc=0x10901771;continue;}
+tmp=dv.getFloat64(V(0x10907028),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901773;continue;}
+esi=(t=((esi)|(0x800))|0);
+if(true){pc=0x10901773;continue;}
+case 0x10901771:
+top--;
+case 0x10901773:
+t=(esi&esi);
+ecx=esi;
+if(!t){pc=0x10901785;continue;}
+ebx=(t=((ebx)+(1))|0);
+edi=(t=((edi)+(0xc))|0);
+t=(ebx)-(ebp);
+if(t<0){pc=0x109015f4;continue;}
+case 0x10901785:
+t=(ecx&ecx);
+if(!t){pc=0x10901792;continue;}
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x10901792:
+eax=(t=((eax)|(-0x1))|0);
+esi=(t=((esi)^(esi))|0);
+t=(ebp&ebp);
+if(t<=0){pc=0x109017b2;continue;}
+edi=edx;
+case 0x1090179d:
+edx=eax;
+ecx=edi;
+I[V(esp-=4)>>2]=277878694; f10902140();
+t=(eax&eax);
+if(!t){pc=0x109017b2;continue;}
+esi=(t=((esi)+(1))|0);
+edi=(t=((edi)+(0xc))|0);
+t=(esi)-(ebp);
+if(t<0){pc=0x1090179d;continue;}
+case 0x109017b2:
+eax=(-eax)|0;
+eax=-(eax!==0);
+eax=(-eax)|0;
+eax=(t=((eax)-(1))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+case 0x109017c0:
+edi=(t=((edi)^(edi))|0);
+t=(ebp&ebp);
+if(t<=0){pc=0x109015d7;continue;}
+esi=(edx+0x8);
+case 0x109017cd:
+fp[top+1]=F[V(esi-0x8)>>2];top++;
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+ecx=(t=((ecx)^(ecx))|0);
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x109017e8;continue;}
+top--;
+ecx=0x1;
+if(true){pc=0x109017fa;continue;}
+case 0x109017e8:
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109017fa;continue;}
+ecx=0x2;
+case 0x109017fa:
+fp[top+1]=F[V(esi-0x4)>>2];top++;
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901811;continue;}
+top--;
+ecx=(t=((ecx)|(0x4))|0);
+if(true){pc=0x10901821;continue;}
+case 0x10901811:
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901821;continue;}
+ecx=(t=((ecx)|(0x8))|0);
+case 0x10901821:
+fp[top+1]=F[V(esi)>>2];top++;
+tmp=dv.getFloat64(V(0x10907010),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901837;continue;}
+top--;
+ecx=(t=((ecx)|(0x10))|0);
+if(true){pc=0x10901847;continue;}
+case 0x10901837:
+tmp=dv.getFloat64(V(0x10907018),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901847;continue;}
+ecx=(t=((ecx)|(0x20))|0);
+case 0x10901847:
+t=(ecx&ecx);
+if(!t){pc=0x1090185e;continue;}
+ebx=(t=((ebx)&(ecx))|0);
+edi=(t=((edi)+(1))|0);
+esi=(t=((esi)+(0xc))|0);
+t=(edi)-(ebp);
+if(t<0){pc=0x109017cd;continue;}
+if(true){pc=0x109015d7;continue;}
+case 0x1090185e:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=0x1;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f109018a0(){let pc=277878944,t=0,tmp=0; for(;;)switch(pc){
+case 0x109018a0:
+esp=(t=((esp)-(0x18))|0);
+eax=ecx;
+ecx=(t=((ecx)^(ecx))|0);
+t=(edx)-(0x2);
+I[V(eax)>>2]=ecx;
+I[V(eax+0x4)>>2]=ecx;
+I[V(eax+0x8)>>2]=ecx;
+ecx=I[V(esp+0x1c)>>2];
+fp[top+1]=F[V(ecx+0xc)>>2];top++;
+fp[top]=fp[top]-F[V(ecx)>>2];
+F[V(esp+0xc)>>2]=fp[top];top--;
+fp[top+1]=F[V(ecx+0x10)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+F[V(esp+0x10)>>2]=fp[top];top--;
+fp[top+1]=F[V(ecx+0x14)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+F[V(esp+0x14)>>2]=fp[top];top--;
+if(t<=0){pc=0x1090198b;continue;}
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=esi;
+esi=(ecx+0x20);
+edx=(t=((edx)+(-0x2))|0);
+case 0x109018e1:
+fp[top+1]=F[V(esi)>>2];top++;
+fp[top+1]=F[V(esi-0x8)>>2];top++;
+fp[top]=fp[top]-F[V(ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+fp[top+1]=F[V(esi-0x4)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+F[V(esp+0x8)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8)>>2];
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+F[V(esp+0x10)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+F[V(esp+0xc)>>2]=fp[top];top--;
+edi=I[V(esp+0x8)>>2];
+esi=(t=((esi)+(0xc))|0);
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-3]=fp[top-3]-fp[top-0];top--;
+I[V(esp+0x14)>>2]=edi;
+edi=I[V(esp+0xc)>>2];
+I[V(esp+0x18)>>2]=edi;
+edi=I[V(esp+0x10)>>2];
+fp[top]=fp[top]*F[V(esp+0xc)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top]=fp[top]*F[V(esp+0xc)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-3]=fp[top-3]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]+F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]+F[V(eax+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]+F[V(eax+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(eax)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(eax+0x4)>>2]=fp[top];top--;
+edx=(t=((edx)-(1))|0);
+I[V(esp+0x1c)>>2]=edi;
+F[V(eax+0x8)>>2]=fp[top];top--;
+if(t){pc=0x109018e1;continue;}
+esi=I[V(esp)>>2];esp+=4;
+edi=I[V(esp)>>2];esp+=4;
+case 0x1090198b:
+esp=(t=((esp)+(0x18))|0);
+esp+=8;return;
+default:throw Error("unreachable");}}
+function f10902140(){let pc=277881152,t=0,tmp=0; for(;;)switch(pc){
+case 0x10902140:
+I[V(esp-=4)>>2]=esi;
+esi=(t=((esi)^(esi))|0);
+t=((edx>>0&255)&0x3);
+if(!t){pc=0x10902186;continue;}
+fp[top+1]=F[V(ecx+0x4)>>2];top++;
+fp[top]=fp[top]+F[V(ecx+0x8)>>2];
+t=((edx>>0&255)&0x1);
+fp[top]=fp[top]+F[V(ecx)>>2];
+if(!t){pc=0x1090216b;continue;}
+tmp=dv.getFloat64(V(0x10907030),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090216b;continue;}
+top--;
+esi=0x1;
+if(true){pc=0x10902186;continue;}
+case 0x1090216b:
+t=((edx>>0&255)&0x2);
+if(!t){pc=0x10902184;continue;}
+tmp=dv.getFloat64(V(0x10907038),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10902186;continue;}
+esi=0x2;
+if(true){pc=0x10902186;continue;}
+case 0x10902184:
+top--;
+case 0x10902186:
+t=((edx>>0&255)&0xc);
+if(!t){pc=0x109021c5;continue;}
+fp[top+1]=F[V(ecx+0x4)>>2];top++;
+fp[top]=fp[top]+F[V(ecx)>>2];
+t=((edx>>0&255)&0x4);
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+if(!t){pc=0x109021ac;continue;}
+tmp=dv.getFloat64(V(0x10907030),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x109021ac;continue;}
+top--;
+esi=(t=((esi)|(0x4))|0);
+if(true){pc=0x109021c5;continue;}
+case 0x109021ac:
+t=((edx>>0&255)&0x8);
+if(!t){pc=0x109021c3;continue;}
+tmp=dv.getFloat64(V(0x10907038),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109021c5;continue;}
+esi=(t=((esi)|(0x8))|0);
+if(true){pc=0x109021c5;continue;}
+case 0x109021c3:
+top--;
+case 0x109021c5:
+t=((edx>>0&255)&0x30);
+if(!t){pc=0x10902204;continue;}
+fp[top+1]=F[V(ecx)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+t=((edx>>0&255)&0x10);
+fp[top]=fp[top]+F[V(ecx+0x8)>>2];
+if(!t){pc=0x109021eb;continue;}
+tmp=dv.getFloat64(V(0x10907030),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x109021eb;continue;}
+top--;
+esi=(t=((esi)|(0x10))|0);
+if(true){pc=0x10902204;continue;}
+case 0x109021eb:
+t=((edx>>0&255)&0x20);
+if(!t){pc=0x10902202;continue;}
+tmp=dv.getFloat64(V(0x10907038),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10902204;continue;}
+esi=(t=((esi)|(0x20))|0);
+if(true){pc=0x10902204;continue;}
+case 0x10902202:
+top--;
+case 0x10902204:
+t=((edx>>0&255)&-0x40);
+if(!t){pc=0x1090224a;continue;}
+fp[top+1]=F[V(ecx)>>2];top++;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+t=((edx>>0&255)&0x40);
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+if(!t){pc=0x1090222c;continue;}
+tmp=dv.getFloat64(V(0x10907030),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090222c;continue;}
+esi=(t=((esi)|(0x40))|0);
+top--;
+eax=esi;
+esi=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x1090222c:
+t=((edx>>0&255)&-0x80);
+if(!t){pc=0x10902248;continue;}
+tmp=dv.getFloat64(V(0x10907038),true);sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1090224a;continue;}
+esi=(t=((esi)|(0x80))|0);
+eax=esi;
+esi=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x10902248:
+top--;
+case 0x1090224a:
+eax=esi;
+esi=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10901350(){let pc=277877584,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901350:
+eax=I[V(esp+0xc)>>2];
+esp=(t=((esp)-(0x1c))|0);
+t=(eax&eax);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+ebp=edx;
+ebx=ecx;
+if(t){pc=0x10901397;continue;}
+t=(ebx&ebx);
+if(t<=0){pc=0x10901397;continue;}
+esi=0x1;
+edi=ebp;
+case 0x1090136e:
+t=(esi)-(ebx);
+eax=esi;
+if(t){pc=0x10901376;continue;}
+eax=(t=((eax)^(eax))|0);
+case 0x10901376:
+eax=(eax+2*eax);
+ecx=edi;
+edx=(ebp+4*eax);
+I[V(esp-=4)>>2]=277877636; f10901200();
+t=(eax&eax);
+if(t){pc=0x109014d6;continue;}
+esi=(t=((esi)+(1))|0);
+edi=(t=((edi)+(0xc))|0);
+ecx=(esi-0x1);
+t=(ecx)-(ebx);
+if(t<0){pc=0x1090136e;continue;}
+case 0x10901397:
+esi=I[V(esp+0x30)>>2];
+fp[top+1]=F[V(esi)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x109013d6;continue;}
+fp[top+1]=F[V(esi+0x4)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x109013d6;continue;}
+fp[top+1]=F[V(esi+0x8)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x109013d6;continue;}
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=16;return;
+case 0x109013d6:
+edi=esi;
+edx=(esp+0x14);
+edi=(t=((edi)-(edx))|0);
+ecx=(esp+0x14);
+edx=0x3;
+case 0x109013e7:
+fp[top+1]=F[V(edi+ecx)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x109013fc;continue;}
+eax=(t=((eax)|(-0x1))|0);
+if(true){pc=0x10901401;continue;}
+case 0x109013fc:
+eax=0x1;
+case 0x10901401:
+I[V(ecx)>>2]=eax;
+ecx=(t=((ecx)+(0x4))|0);
+edx=(t=((edx)-(1))|0);
+if(t){pc=0x109013e7;continue;}
+fp[top+1]=I[V(esp+0x14)>>2];top++;
+fp[top+1]=I[V(esp+0x18)>>2];top++;
+fp[top+1]=F[V(ebp+0x8)>>2];top++;
+fp[top+1]=F[V(ebp+0x4)>>2];top++;
+fp[top+1]=F[V(esi)>>2];top++;
+fp[top+1]=F[V(esi+0x4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esi+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esi+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+F[V(esp+0x30)>>2]=fp[top];top--;
+fp[top-0]=fp[top-0]*fp[top-4];
+fp[top+1]=I[V(esp+0x1c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x30)>>2];
+fp[top+1]=F[V(esi+0x8)>>2];top++;
+fp[top+1]=F[V(esi)>>2];top++;
+fp[top]=fp[top]*F[V(ebp)>>2];
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+F[V(esp+0x10)>>2]=fp[top];top--;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+fp[top-3]=fp[top-3]+fp[top-0];top--;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top-1]=fp[top-1]/fp[top-0];top--;
+F[V(esp+0x38)>>2]=fp[top];
+fp[top+1]=F[V(esp+0x38)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(0x10907008)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(0x10907004)>>2];
+fp[top-1]=fp[top-1]*fp[top-0];top--;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090148f;continue;}
+top--;
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=16;return;
+case 0x1090148f:
+fp[top+1]=F[V(esp+0x38)>>2];top++;
+fp[top+1]=F[V(esp+0x38)>>2];top++;
+fp[top+1]=F[V(esp+0x38)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x30)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x20)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x24)>>2]=fp[top];top--;
+eax=(esp+0x20);
+edx=ebp;
+F[V(esp+0x28)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=esi;
+ecx=ebx;
+top--;
+I[V(esp-=4)>>2]=277877964; f10901000();
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=16;return;
+case 0x109014d6:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=0x1;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=16;return;
+default:throw Error("unreachable");}}
+function f10901200(){let pc=277877248,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901200:
+esp=(t=((esp)-(0x1c))|0);
+fp[top+1]=F[V(edx)>>2];top++;
+fp[top+1]=F[V(edx+0x4)>>2];top++;
+fp[top+1]=F[V(edx+0x8)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(ecx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(ecx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x10)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x14)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+F[V(esp+0x20)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+esi=(t=((esi)^(esi))|0);
+case 0x1090122f:
+fp[top+1]=F[V(esp+esi+0x20)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901245;continue;}
+eax=(t=((eax)|(-0x1))|0);
+if(true){pc=0x1090124a;continue;}
+case 0x10901245:
+eax=0x1;
+case 0x1090124a:
+I[V(esp+esi+0x14)>>2]=eax;
+esi=(t=((esi)+(0x4))|0);
+t=(esi)-(0xc);
+if(t<0){pc=0x1090122f;continue;}
+ebx=ecx;
+eax=(esp+0x14);
+ebx=(t=((ebx)-(eax))|0);
+eax=(esp+0x14);
+edi=(t=((edi)^(edi))|0);
+esi=(esp+0x14);
+edx=(t=((edx)-(eax))|0);
+case 0x1090126a:
+fp[top+1]=I[V(esi)>>2];top++;
+fp[top+1]=F[V(ebx+esi)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-1];
+tmp=F[V(0x10907004)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10901339;continue;}
+fp[top+1]=F[V(edx+esi)>>2];top++;
+fp[top-0]=fp[top-0]*fp[top-1];
+tmp=F[V(0x10907008)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+top--;
+if(t){pc=0x1090132f;continue;}
+edi=(t=((edi)+(1))|0);
+esi=(t=((esi)+(0x4))|0);
+t=(edi)-(0x3);
+if(t<0){pc=0x1090126a;continue;}
+ebx=0x2;
+ebp=0x8;
+case 0x109012ad:
+eax=(ebx-0x1);
+edx=(ebp-0x4);
+t=(eax)-(0x3);
+if(t<0){pc=0x109012bb;continue;}
+edx=(t=((edx)+(-0xc))|0);
+case 0x109012bb:
+t=(ebx)-(0x3);
+eax=ebp;
+if(t<0){pc=0x109012c5;continue;}
+eax=(ebp-0xc);
+case 0x109012c5:
+fp[top+1]=I[V(esp+eax+0x14)>>2];top++;
+fp[top+1]=I[V(esp+edx+0x14)>>2];top++;
+esi=(esp+eax+0x20);
+edi=(esp+edx+0x20);
+fp[top]=fp[top]*F[V(esi)>>2];
+fp[top+1]=F[V(ecx+edx)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edi)>>2];
+fp[top+1]=F[V(ecx+eax)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esi)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(edi)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(0x10907004)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+top--;
+if(t){pc=0x1090132f;continue;}
+ebp=(t=((ebp)+(0x4))|0);
+ebx=(t=((ebx)+(1))|0);
+edx=(ebx-0x2);
+t=(edx)-(0x3);
+if(t<0){pc=0x109012ad;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=4;return;
+case 0x1090132f:
+eax=(t=((eax)^(eax))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=4;return;
+case 0x10901339:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+top--;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10901000(){let pc=277876736,t=0,tmp=0; for(;;)switch(pc){
+case 0x10901000:
+esp=(t=((esp)-(0x1c))|0);
+I[V(esp-=4)>>2]=ebx;
+ebx=I[V(esp+0x24)>>2];
+I[V(esp-=4)>>2]=ebp;
+ebp=ecx;
+I[V(esp-=4)>>2]=esi;
+ecx=(esp+0x1c);
+I[V(esp-=4)>>2]=edi;
+I[V(esp+0x18)>>2]=edx;
+I[V(esp+0x14)>>2]=ebp;
+esi=ebx;
+ecx=(t=((ecx)-(ebx))|0);
+edi=0x3;
+case 0x10901022:
+fp[top+1]=F[V(esi)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+fp[top+1]=F[V(esi)>>2];top++;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901035;continue;}
+fp[top]=-fp[top];
+case 0x10901035:
+F[V(ecx+esi)>>2]=fp[top];top--;
+esi=(t=((esi)+(0x4))|0);
+edi=(t=((edi)-(1))|0);
+if(t){pc=0x10901022;continue;}
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+tmp=F[V(esp+0x28)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901067;continue;}
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+tmp=F[V(esp+0x24)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10901060;continue;}
+ecx=(t=((ecx)^(ecx))|0);
+if(true){pc=0x10901082;continue;}
+case 0x10901060:
+ecx=0x1;
+if(true){pc=0x10901082;continue;}
+case 0x10901067:
+fp[top+1]=F[V(esp+0x24)>>2];top++;
+tmp=F[V(esp+0x28)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x1090107a;continue;}
+eax=(t=((eax)^(eax))|0);
+if(true){pc=0x1090107f;continue;}
+case 0x1090107a:
+eax=0x1;
+case 0x1090107f:
+ecx=(eax+0x1);
+case 0x10901082:
+fp[top+1]=F[V(ebx+4*ecx)>>2];top++;
+tmp=F[V(0x10907000)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901098;continue;}
+eax=(ecx+0x2);
+ecx=(t=((ecx)+(1))|0);
+if(true){pc=0x1090109e;continue;}
+case 0x10901098:
+eax=(ecx+0x1);
+ecx=(t=((ecx)+(0x2))|0);
+case 0x1090109e:
+I[V(esp+0x30)>>2]=ecx;
+ecx=0x3;
+t=(eax)-(ecx);
+if(t<0){pc=0x109010ad;continue;}
+eax=(t=((eax)-(ecx))|0);
+case 0x109010ad:
+esi=I[V(esp+0x30)>>2];
+t=(esi)-(ecx);
+if(t<0){pc=0x109010bb;continue;}
+esi=(t=((esi)-(ecx))|0);
+I[V(esp+0x30)>>2]=esi;
+case 0x109010bb:
+t=(ebp&ebp);
+I[V(esp+0x10)>>2]=0x0;
+if(t<=0){pc=0x109011ee;continue;}
+ebx=I[V(esp+0x34)>>2];
+esi=(4*eax);
+eax=0x1;
+edi=edx;
+I[V(esp+0x34)>>2]=eax;
+if(true){pc=0x109010ef;continue;}
+case 0x109010e3:
+edx=I[V(esp+0x18)>>2];
+eax=I[V(esp+0x34)>>2];
+ebp=I[V(esp+0x14)>>2];
+case 0x109010ef:
+t=(eax)-(ebp);
+if(t){pc=0x109010f5;continue;}
+eax=(t=((eax)^(eax))|0);
+case 0x109010f5:
+eax=(eax+2*eax);
+ebp=(edx+4*eax);
+fp[top+1]=F[V(ebp+esi)>>2];top++;
+fp[top+1]=F[V(ebx+esi)>>2];top++;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901112;continue;}
+ecx=0x1;
+if(true){pc=0x10901114;continue;}
+case 0x10901112:
+ecx=(t=((ecx)^(ecx))|0);
+case 0x10901114:
+fp[top+1]=F[V(edi+esi)>>2];top++;
+fp[top+1]=F[V(ebx+esi)>>2];top++;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1090112a;continue;}
+eax=0x1;
+if(true){pc=0x1090112c;continue;}
+case 0x1090112a:
+eax=(t=((eax)^(eax))|0);
+case 0x1090112c:
+ecx=(t=((ecx)-(eax))|0);
+edx=ecx;
+I[V(esp+0x1c)>>2]=edx;
+if(!t){pc=0x109011d5;continue;}
+eax=I[V(esp+0x30)>>2];
+fp[top+1]=F[V(ebp+4*eax)>>2];top++;
+fp[top+1]=F[V(ebx+4*eax)>>2];top++;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901155;continue;}
+ecx=0x1;
+if(true){pc=0x10901157;continue;}
+case 0x10901155:
+ecx=(t=((ecx)^(ecx))|0);
+case 0x10901157:
+eax=I[V(esp+0x30)>>2];
+fp[top+1]=F[V(ebx+4*eax)>>2];top++;
+fp[top+1]=F[V(edi+4*eax)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10901173;continue;}
+eax=0x1;
+if(true){pc=0x10901175;continue;}
+case 0x10901173:
+eax=(t=((eax)^(eax))|0);
+case 0x10901175:
+ecx=(t=((ecx)-(eax))|0);
+eax=I[V(esp+0x30)>>2];
+if(!t){pc=0x109011c4;continue;}
+fp[top+1]=F[V(ebp+4*eax)>>2];top++;
+fp[top+1]=F[V(ebx+esi)>>2];top++;
+fp[top+1]=F[V(ebx+4*eax)>>2];top++;
+fp[top+1]=F[V(ebp+esi)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edi+4*eax)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(edi+esi)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(edi+4*eax)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(edi+esi)>>2];
+fp[top+1]=I[V(esp+0x1c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-3]=fp[top-3]*fp[top-0];top--;
+fp[top-3]=fp[top-3]*fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-1];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-1];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+top--;
+if(t){pc=0x109011d5;continue;}
+if(true){pc=0x109011d1;continue;}
+case 0x109011c4:
+fp[top+1]=F[V(edi+4*eax)>>2];top++;
+tmp=F[V(ebx+4*eax)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x109011d5;continue;}
+case 0x109011d1:
+I[V(esp+0x10)>>2]=(t=((I[V(esp+0x10)>>2])+(edx))|0);
+case 0x109011d5:
+eax=I[V(esp+0x34)>>2];
+ecx=I[V(esp+0x14)>>2];
+edi=(t=((edi)+(0xc))|0);
+eax=(t=((eax)+(1))|0);
+I[V(esp+0x34)>>2]=eax;
+eax=(t=((eax)-(1))|0);
+t=(eax)-(ecx);
+if(t<0){pc=0x109010e3;continue;}
+case 0x109011ee:
+eax=I[V(esp+0x10)>>2];
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x1c))|0);
+esp+=12;return;
+default:throw Error("unreachable");}}
+function f107102c0(){let pc=275841728,t=0,tmp=0; for(;;)switch(pc){
+case 0x107102c0:
+esp=(t=((esp)-(0x98))|0);
+eax=I[V(0x107678f0)>>2];
+I[V(esp-=4)>>2]=ebx;
+ebx=I[V(esp+0xa0)>>2];
+ecx=I[V(esp+0xa8)>>2];
+ebx=(t=((ebx)<<(0x7))|0);
+edx=I[V(esp+0xa4)>>2];
+fp[top+1]=F[V(eax+ebx+0x10)>>2];top++;
+F[V(esp+0xc)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebx+0x14)>>2];top++;
+F[V(esp+0x10)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebx+0x18)>>2];top++;
+F[V(esp+0x14)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+ebx+0x1c)>>2];top++;
+eax=I[V(esp+0xac)>>2];
+F[V(esp+0x18)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+eax=(esp+0x14);
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275841816; f10901d60();
+t=(eax&eax);
+I[V(esp+0x4)>>2]=eax;
+if(t){pc=0x10710328;continue;}
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x98))|0);
+esp+=4;return;
+case 0x10710328:
+eax=I[V(0x107678f0)>>2];
+edx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=esi;
+esi=(W[V(eax+ebx)>>1]<<16>>16);
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x24);
+I[V(esp-=4)>>2]=ebp;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=(W[V(eax+ebx+0x2)>>1]<<16>>16);
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x48);
+ebp=(eax+ebx+0x4);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=(W[V(ebp)>>1]<<16>>16);
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x68);
+I[V(esp+0x14)>>2]=0x3;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+eax=(eax&~65535)|(((W[V(eax+ebx+0x6)>>1])&65535)<<0);
+t=(W[V(ebp)>>1])-((eax>>0&65535));
+if(!t){pc=0x107103a7;continue;}
+esi=((eax>>0&65535)<<16>>16);
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(edx))|0);
+ecx=0x8;
+edi=(esp+0x88);
+ebx=0x4;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+if(true){pc=0x107103ab;continue;}
+case 0x107103a7:
+ebx=I[V(esp+0x14)>>2];
+case 0x107103ab:
+ecx=I[V(esp+0xb8)>>2];
+edx=(esp+0x28);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=ebx;
+eax=(esp+0x20);
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275841987; f10901c00();
+ecx=I[V(esp+0x10)>>2];
+eax=(t=((eax)-(1))|0);
+eax=(-eax)|0;
+eax=-(eax!==0);
+ebp=I[V(esp)>>2];esp+=4;
+eax=~eax;
+esi=I[V(esp)>>2];esp+=4;
+edi=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)&(ecx))|0);
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x98))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f107103e0(){let pc=275842016,t=0,tmp=0; for(;;)switch(pc){
+case 0x107103e0:
+esp=(t=((esp)-(0x114))|0);
+eax=I[V(esp+0x11c)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+ecx=I[V(eax)>>2];
+I[V(esp-=4)>>2]=edi;
+I[V(esp+0x2c)>>2]=ecx;
+ecx=I[V(eax+0x8)>>2];
+I[V(esp+0x28)>>2]=ecx;
+ecx=0x8;
+esi=eax;
+edi=(esp+0x44);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+fp[top+1]=F[V(esp+0x44)>>2];top++;
+edx=I[V(eax+0x4)>>2];
+ecx=0x8;
+esi=eax;
+edi=(esp+0x64);
+eax=I[V(0x107678f0)>>2];
+I[V(esp+0x24)>>2]=edx;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+ecx=I[V(esp+0x128)>>2];
+edx=(esp+0x84);
+esi=ecx;
+I[V(esp-=4)>>2]=edx;
+esi=(t=((esi)<<(0x7))|0);
+edx=(esp+0x68);
+fp[top]=fp[top]-F[V(eax+esi+0x10)>>2];
+F[V(esp+0x48)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x4c)>>2];top++;
+fp[top]=fp[top]-F[V(eax+esi+0x14)>>2];
+F[V(esp+0x4c)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x50)>>2];top++;
+fp[top]=fp[top]-F[V(eax+esi+0x18)>>2];
+eax=(esp+0x48);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=ecx;
+F[V(esp+0x5c)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=275842156; f107102c0();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(!t){pc=0x107104c7;continue;}
+fp[top+1]=F[V(esp+0x88)>>2];top++;
+fp[top+1]=F[V(esp+0x84)>>2];top++;
+fp[top]=fp[top]-F[V(esp+0x2c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(esp+0x24)>>2];
+fp[top+1]=F[V(esp+0x8c)>>2];top++;
+fp[top]=fp[top]-F[V(esp+0x28)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+fp[top+1]=fp[top-2];top++;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=Math.sqrt(fp[top]);
+fp[top-1]=fp[top];top--;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+case 0x107104c7:
+eax=I[V(0x107678f0)>>2];
+edi=(esp+0xa4);
+I[V(esp+0x20)>>2]=0x3;
+fp[top+1]=F[V(eax+esi+0x10)>>2];top++;
+F[V(esp+0x34)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+esi+0x14)>>2];top++;
+F[V(esp+0x38)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+esi+0x18)>>2];top++;
+F[V(esp+0x3c)>>2]=fp[top];top--;
+fp[top+1]=F[V(eax+esi+0x1c)>>2];top++;
+F[V(esp+0x40)>>2]=fp[top];top--;
+ecx=(W[V(eax+esi)>>1]<<16>>16);
+edx=(W[V(eax+esi+0x2)>>1]<<16>>16);
+ebx=(W[V(eax+esi+0x4)>>1]<<16>>16);
+eax=(W[V(eax+esi+0x6)>>1]<<16>>16);
+ecx=(t=((ecx)<<(0x5))|0);
+I[V(esp+0x30)>>2]=eax;
+eax=I[V(0x10778f70)>>2];
+ebp=ecx;
+ecx=0x8;
+edx=(t=((edx)<<(0x5))|0);
+esi=(eax+ebp);
+I[V(esp+0x1c)>>2]=ebx;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=(eax+edx);
+ecx=0x8;
+edi=(esp+0xc4);
+I[V(esp+0x18)>>2]=edx;
+ebx=(t=((ebx)<<(0x5))|0);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=(eax+ebx);
+ecx=0x8;
+edi=(esp+0xe4);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+esi=I[V(esp+0x30)>>2];
+ecx=I[V(esp+0x1c)>>2];
+t=(ecx)-(esi);
+if(!t){pc=0x1071057d;continue;}
+esi=(t=((esi)<<(0x5))|0);
+esi=(t=((esi)+(eax))|0);
+ecx=0x8;
+edi=(esp+0x104);
+I[V(esp+0x20)>>2]=0x4;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+case 0x1071057d:
+fp[top+1]=F[V(esp+0x134)>>2];top++;
+fp[top]=fp[top]*F[V(0x10739008)>>2];
+edx=I[V(esp+0x20)>>2];
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=ecx;
+ecx=(esp+0x6c);
+fp[top]=F[V(esp+0x74)>>2]-fp[top];
+F[V(esp+0x74)>>2]=fp[top];top--;
+fp[top+1]=F[V(0x10739008)>>2];top++;
+fp[top]=fp[top]/F[V(esp+0x138)>>2];
+F[V(esp+0x24)>>2]=fp[top];top--;
+fp[top+1]=F[V(0x1073902c)>>2];top++;
+fp[top]=fp[top]/F[V(esp+0x13c)>>2];
+eax=I[V(esp+0x24)>>2];
+F[V(esp)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+eax=(esp+0xb8);
+I[V(esp-=4)>>2]=edx;
+ecx=(esp+0x4c);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=275842520; f10901ad0();
+t=(eax&eax);
+if(!t){pc=0x107105ed;continue;}
+fp[top+1]=F[V(0x10739010)>>2];top++;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+case 0x107105ed:
+fp[top+1]=F[V(esp+0x24)>>2];top++;
+eax=I[V(0x10778f70)>>2];
+ecx=I[V(esp+0x18)>>2];
+fp[top+1]=F[V(esp+0x2c)>>2];top++;
+fp[top]=fp[top]-F[V(eax+ebp)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(eax+ebp+0x4)>>2];
+fp[top+1]=F[V(esp+0x28)>>2];top++;
+fp[top+1]=F[V(esp+0x2c)>>2];top++;
+fp[top+1]=F[V(esp+0x24)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(eax+ebp+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(eax+ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(eax+ecx+0x4)>>2];
+fp[top+1]=F[V(esp+0x28)>>2];top++;
+fp[top+1]=F[V(esp+0x2c)>>2];top++;
+fp[top+1]=F[V(esp+0x24)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(eax+ecx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(eax+ebx)>>2];
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+fp[top]=fp[top]-F[V(eax+ebx+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+F[V(esp+0x18)>>2]=fp[top];
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-5];fp[top-5]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+F[V(esp+0x10)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-6];fp[top-6]=tmp;
+F[V(esp+0x18)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x28)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top]=fp[top]-F[V(eax+ebx+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+F[V(esp+0x14)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+F[V(esp+0x10)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-7];fp[top-7]=tmp;
+F[V(esp+0x18)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top-6]=fp[top-6]+fp[top-0];top--;
+t=(I[V(esp+0x20)>>2])-(0x4);
+fp[top-6]=fp[top-6]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top-3]=fp[top-3]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-3]=fp[top-3]+fp[top-0];top--;
+fp[top-3]=fp[top-3]+fp[top-0];top--;
+F[V(esp+0x10)>>2]=fp[top];top--;
+F[V(esp+0x1c)>>2]=fp[top];top--;
+F[V(esp+0x20)>>2]=fp[top];top--;
+if(t){pc=0x1071078e;continue;}
+fp[top+1]=F[V(esp+0x2c)>>2];top++;
+ecx=I[V(esp+0x30)>>2];
+fp[top+1]=F[V(esp+0x24)>>2];top++;
+fp[top+1]=F[V(esp+0x28)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+ecx=(t=((ecx)<<(0x5))|0);
+eax=(t=((eax)+(ecx))|0);
+fp[top]=fp[top]-F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(eax+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]-F[V(eax+0x8)>>2];
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x14)>>2]=fp[top];
+fp[top+1]=fp[top-3];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x14)>>2];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x18)>>2]=fp[top];
+fp[top]=fp[top]*F[V(esp+0x18)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+t=((eax>>8&255)&0x1);
+fp[top-1]=fp[top];top--;
+if(!t){pc=0x10710744;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+if(true){pc=0x10710748;continue;}
+case 0x10710744:
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+case 0x10710748:
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+tmp=fp[top-2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1071075b;continue;}
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+if(true){pc=0x1071075d;continue;}
+case 0x1071075b:
+fp[top+1]=fp[top-1];top++;
+case 0x1071075d:
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+top--;
+if(!t){pc=0x1071076e;continue;}
+top--;
+if(true){pc=0x107107b2;continue;}
+case 0x1071076e:
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x107107e7;continue;}
+top--;
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+fp[top]=Math.sqrt(fp[top]);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+case 0x1071078e:
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x107107a3;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+if(true){pc=0x107107a7;continue;}
+case 0x107107a3:
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+case 0x107107a7:
+tmp=F[V(esp+0x20)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x107107e3;continue;}
+case 0x107107b2:
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x107107d2;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+fp[top]=Math.sqrt(fp[top]);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+case 0x107107d2:
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+fp[top]=Math.sqrt(fp[top]);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+case 0x107107e3:
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+case 0x107107e7:
+fp[top]=Math.sqrt(fp[top]);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x114))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f1071cb60(){let pc=275893088,t=0,tmp=0; for(;;)switch(pc){
+case 0x1071cb60:
+esp=(t=((esp)-(0x10))|0);
+ecx=I[V(0x10863b30)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+I[V(esp-=4)>>2]=esi;
+edx=ecx;
+I[V(esp-=4)>>2]=edi;
+eax=(t=((eax)^(eax))|0);
+edi=0x1085bdc0;
+ecx=(t=((ecx)>>>(0x2))|0);
+tmp=V(edi)>>2;I.fill(eax,tmp,tmp+ecx);edi+=ecx*4;ecx=0;
+ecx=edx;
+I[V(0x1081f868)>>2]=0x4b189680;
+ecx=(t=((ecx)&(0x3))|0);
+tmp=V(edi);B.fill(eax&255,tmp,tmp+ecx);edi+=ecx;ecx=0;
+eax=I[V(0x107f0a28)>>2];
+t=(eax)-(-0x1);
+I[V(esp+0x10)>>2]=eax;
+if(t){pc=0x1071cbd6;continue;}
+eax=I[V(0x1073c17c)>>2];
+I[V(esp+0x10)>>2]=-777;
+eax=(t=((eax)-(1))|0);
+I[V(0x1073c17c)>>2]=eax;
+if(t<0){pc=0x1071cbc2;continue;}
+eax=I[V(0x1073c178)>>2];
+B[V(eax)]=0x7;
+eax=(t=((eax)+(1))|0);
+I[V(0x1073c178)>>2]=eax;
+if(true){pc=0x1071cd6c;continue;}
+case 0x1071cbc2:
+I[V(esp-=4)>>2]=0x1073c178;
+I[V(esp-=4)>>2]=0x7;
+giveBack(0x1071cbc9);
+esp=(t=((esp)+(0x8))|0);
+if(true){pc=0x1071cd6c;continue;}
+case 0x1071cbd6:
+eax=I[V(esp+0x10)>>2];
+I[V(esp+0x18)>>2]=0x0;
+eax=(t=((eax)<<(0xd))|0);
+I[V(esp+0x1c)>>2]=eax;
+t=(W[V(eax+0x1078d310)>>1])-(0x0);
+if(t<=0){pc=0x1071cd6c;continue;}
+eax=(eax+0x1078c870);
+I[V(esp+0x14)>>2]=eax;
+case 0x1071cc01:
+ecx=I[V(esp+0x14)>>2];
+edi=(W[V(ecx)>>1]<<16>>16);
+eax=(eax&~255)|(((B[V(edi+0x1085bdc0)])&255)<<0);
+t=((eax>>0&255)<<24);
+if(t){pc=0x1071cd45;continue;}
+eax=I[V(0x1081fad8)>>2];
+B[V(edi+0x1085bdc0)]=0x1;
+t=(eax)-(0x1);
+if(t){pc=0x1071cc45;continue;}
+eax=I[V(0x107678f0)>>2];
+edx=edi;
+edx=(t=((edx)<<(0x7))|0);
+ecx=(ecx&~255)|(((B[V(edx+eax+0x68)])&255)<<0);
+t=((ecx>>0&255)<<24);
+if(t<0){pc=0x1071cc45;continue;}
+t=(I[V(0x107f410c)>>2])-(edi);
+if(!t){pc=0x1071cd45;continue;}
+case 0x1071cc45:
+edx=I[V(0x107678f0)>>2];
+ecx=edi;
+ecx=(t=((ecx)<<(0x7))|0);
+ecx=(t=((ecx)+(edx))|0);
+eax=(eax&~255)|(((B[V(ecx+0x20)])&255)<<0);
+edx=(W[V(ecx+0x8)>>1]<<16>>16);
+esi=(W[V(ecx+0xa)>>1]<<16>>16);
+ebx=(W[V(ecx+0xe)>>1]<<16>>16);
+ebp=(W[V(ecx+0xc)>>1]<<16>>16);
+t=((eax>>0&255)<<24);
+if(!t){pc=0x1071cc89;continue;}
+fp[top+1]=F[V(ecx+0x18)>>2];top++;
+tmp=F[V(0x107391d0)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071ccb4;continue;}
+fp[top+1]=F[V(ecx+0x18)>>2];top++;
+tmp=F[V(0x10739148)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071ccb4;continue;}
+case 0x1071cc89:
+eax=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+esi=(t=((esi)<<(0x5))|0);
+edx=(t=((edx)<<(0x5))|0);
+esi=(t=((esi)+(eax))|0);
+I[V(esp-=4)>>2]=0x1081f820;
+edx=(t=((edx)+(eax))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275893417; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x1071cd45;continue;}
+case 0x1071ccb4:
+eax=(eax&~255)|(((B[V(0x10863b74)])&255)<<0);
+t=((eax>>0&255)<<24);
+if(t){pc=0x1071cd45;continue;}
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+fp[top+1]=F[V(0x1073b23c)>>2];top++;
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+ecx=I[V(0x10778f70)>>2];
+ebp=(t=((ebp)<<(0x5))|0);
+fp[top]=F[V(ebp+ecx+0x8)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1071cd43;continue;}
+fp[top]=fp[top]*F[V(0x10739238)>>2];
+ebx=(t=((ebx)<<(0x5))|0);
+fp[top]=F[V(0x1078c4ec)>>2]-fp[top];
+tmp=F[V(ebx+ecx+0x8)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071cd45;continue;}
+eax=I[V(0x10779104)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=0x1078c828;
+I[V(esp-=4)>>2]=edi;
+I[V(esp-=4)>>2]=275893528; f1071c9c0();
+tmp=F[V(0x1081f868)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+esp=(t=((esp)+(0xc))|0);
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1071cd43;continue;}
+tmp=F[V(0x10739134)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+F[V(0x1081f868)>>2]=fp[top];top--;
+I[V(0x107f5f58)>>2]=edi;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(t){pc=0x1071cd6c;continue;}
+if(true){pc=0x1071cd45;continue;}
+case 0x1071cd43:
+top--;
+case 0x1071cd45:
+edx=I[V(esp+0x14)>>2];
+ecx=I[V(esp+0x1c)>>2];
+eax=I[V(esp+0x18)>>2];
+edx=(t=((edx)+(0x2))|0);
+I[V(esp+0x14)>>2]=edx;
+eax=(t=((eax)+(1))|0);
+edx=(W[V(ecx+0x1078d310)>>1]<<16>>16);
+t=(eax)-(edx);
+I[V(esp+0x18)>>2]=eax;
+if(t<0){pc=0x1071cc01;continue;}
+case 0x1071cd6c:
+eax=I[V(0x107f0a18)>>2];
+ecx=I[V(esp+0x10)>>2];
+t=(ecx)-(eax);
+if(!t){pc=0x1071cd87;continue;}
+t=(eax)-(-0x1);
+if(!t){pc=0x1071cd87;continue;}
+I[V(esp+0x10)>>2]=eax;
+if(true){pc=0x1071cbd6;continue;}
+case 0x1071cd87:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x10))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f1071c9c0(){let pc=275892672,t=0,tmp=0; for(;;)switch(pc){
+case 0x1071c9c0:
+edx=I[V(esp+0x4)>>2];
+ecx=I[V(0x107678f0)>>2];
+esp=(t=((esp)-(0xac))|0);
+I[V(esp-=4)>>2]=esi;
+esi=edx;
+esi=(t=((esi)<<(0x7))|0);
+I[V(esp-=4)>>2]=edi;
+eax=(eax&~255)|(((B[V(ecx+esi+0x20)])&255)<<0);
+t=((eax>>0&255)<<24);
+if(!t){pc=0x1071ca24;continue;}
+fp[top+1]=F[V(0x10739190)>>2];top++;
+fp[top]=fp[top]-F[V(0x1073b23c)>>2];
+fp[top+1]=F[V(esp+0xc0)>>2];top++;
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+eax=I[V(esp+0xbc)>>2];
+I[V(esp-=4)>>2]=ecx;
+fp[top-2]=fp[top-2]*fp[top-0];top--;
+fp[top]=fp[top]*F[V(0x1073920c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=ecx;
+F[V(esp)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275892760; f107103e0();
+esp=(t=((esp)+(0x10))|0);
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=4;return;
+case 0x1071ca24:
+eax=I[V(esp+0xbc)>>2];
+edi=I[V(eax)>>2];
+eax=I[V(eax+0x4)>>2];
+I[V(esp+0xc)>>2]=eax;
+I[V(esp+0x10)>>2]=edi;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+edi=I[V(ecx+esi+0x14)>>2];
+eax=(ecx+esi+0x14);
+fp[top+1]=F[V(esp+0xc)>>2];top++;
+ecx=(ecx+esi+0x10);
+I[V(esp+0x44)>>2]=edi;
+edi=(esp+0x34);
+fp[top+1]=F[V(ecx)>>2];top++;
+fp[top]=-fp[top];
+F[V(esp+0x48)>>2]=fp[top];top--;
+fp[top]=fp[top]*F[V(ecx)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(eax)>>2];
+ecx=(esp+0x14);
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edi;
+fp[top-1]=fp[top-1]-fp[top-0];top--;
+I[V(esp-=4)>>2]=edx;
+F[V(esp+0x58)>>2]=fp[top];top--;
+I[V(esp-=4)>>2]=275892852; f1071fad0();
+esp=(t=((esp)+(0xc))|0);
+t=(eax&eax);
+if(!t){pc=0x1071caae;continue;}
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top]=fp[top]-F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]-F[V(esp+0xc)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x8)>>2]=fp[top];
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+fp[top]=Math.sqrt(fp[top]);
+fp[top-1]=fp[top];top--;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=4;return;
+case 0x1071caae:
+eax=I[V(0x107678f0)>>2];
+ecx=I[V(0x10778f70)>>2];
+edx=(W[V(eax+esi+0x8)>>1]<<16>>16);
+esi=(W[V(eax+esi+0xa)>>1]<<16>>16);
+edx=(t=((edx)<<(0x5))|0);
+esi=(t=((esi)<<(0x5))|0);
+fp[top+1]=F[V(edx+ecx+0x4)>>2];top++;
+fp[top+1]=F[V(edx+ecx)>>2];top++;
+fp[top]=F[V(esp+0x10)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=F[V(esp+0xc)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x8)>>2]=fp[top];
+eax=(edx+ecx);
+fp[top+1]=fp[top-1];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-0]=fp[top-0]*fp[top-2];
+fp[top+1]=F[V(esi+ecx)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+eax=(esi+ecx);
+fp[top+1]=F[V(eax+0x4)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=Math.sqrt(fp[top]);
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=F[V(esp+0x10)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=F[V(esp+0xc)>>2]-fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0x8)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(esp+0x8)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(esp+0xc)>>2]=fp[top];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(esp+0x8)>>2];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-3]=fp[top];top--;
+fp[top]=fp[top]*F[V(esp+0xc)>>2];
+fp[top+1]=fp[top-2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=Math.sqrt(fp[top]);
+F[V(esp+0x8)>>2]=fp[top];top--;
+tmp=F[V(esp+0x8)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071cb4b;continue;}
+top--;
+fp[top+1]=F[V(esp+0x8)>>2];top++;
+case 0x1071cb4b:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0xac))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f1071fad0(){let pc=275905232,t=0,tmp=0; for(;;)switch(pc){
+case 0x1071fad0:
+eax=I[V(esp+0x4)>>2];
+ecx=I[V(0x107678f0)>>2];
+esp=(t=((esp)-(0x2c))|0);
+eax=(t=((eax)<<(0x7))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+edi=I[V(0x10778f70)>>2];
+esi=(eax+ecx);
+eax=(W[V(eax+ecx+0x8)>>1]<<16>>16);
+ecx=(W[V(esi+0xa)>>1]<<16>>16);
+eax=(t=((eax)<<(0x5))|0);
+ecx=(t=((ecx)<<(0x5))|0);
+fp[top+1]=F[V(eax+edi)>>2];top++;
+tmp=F[V(ecx+edi)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+edx=(eax+edi);
+ecx=(t=((ecx)+(edi))|0);
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071fb16;continue;}
+eax=I[V(edx)>>2];
+I[V(esp+0x38)>>2]=eax;
+eax=I[V(ecx)>>2];
+if(true){pc=0x1071fb1e;continue;}
+case 0x1071fb16:
+eax=I[V(ecx)>>2];
+I[V(esp+0x38)>>2]=eax;
+eax=I[V(edx)>>2];
+case 0x1071fb1e:
+fp[top+1]=F[V(edx+0x4)>>2];top++;
+tmp=F[V(ecx+0x4)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+I[V(esp+0x8)>>2]=eax;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071fb3f;continue;}
+edx=I[V(edx+0x4)>>2];
+eax=I[V(ecx+0x4)>>2];
+I[V(esp+0xc)>>2]=edx;
+I[V(esp+0x10)>>2]=eax;
+if(true){pc=0x1071fb4d;continue;}
+case 0x1071fb3f:
+ecx=I[V(ecx+0x4)>>2];
+edx=I[V(edx+0x4)>>2];
+I[V(esp+0xc)>>2]=ecx;
+I[V(esp+0x10)>>2]=edx;
+case 0x1071fb4d:
+ecx=I[V(esp+0x3c)>>2];
+eax=(esp+0x14);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=275905373; f10710060();
+fp[top+1]=F[V(esp+0x20)>>2];top++;
+eax=I[V(esp+0x4c)>>2];
+edx=I[V(esp+0x24)>>2];
+esp=(t=((esp)+(0xc))|0);
+F[V(eax)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top]=fp[top]-F[V(0x10739298)>>2];
+I[V(eax+0x4)>>2]=edx;
+tmp=F[V(esp+0x38)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071fbd0;continue;}
+fp[top+1]=F[V(esp+0x14)>>2];top++;
+fp[top]=fp[top]-F[V(0x10739140)>>2];
+tmp=F[V(esp+0x8)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071fbd0;continue;}
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top]=fp[top]-F[V(0x10739140)>>2];
+tmp=F[V(esp+0xc)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071fbd0;continue;}
+fp[top+1]=F[V(esp+0x18)>>2];top++;
+fp[top]=fp[top]-F[V(0x10739298)>>2];
+tmp=F[V(esp+0x10)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(t){pc=0x1071fbd0;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x2c))|0);
+esp+=4;return;
+case 0x1071fbd0:
+edi=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+esi=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x2c))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10710060(){let pc=275841120,t=0,tmp=0; for(;;)switch(pc){
+case 0x10710060:
+esp=(t=((esp)-(0x8))|0);
+ecx=I[V(esp+0x10)>>2];
+eax=I[V(esp+0xc)>>2];
+edx=I[V(ecx+0x14)>>2];
+fp[top+1]=F[V(eax+0x14)>>2];top++;
+I[V(esp+0x10)>>2]=edx;
+edx=I[V(eax+0x10)>>2];
+fp[top+1]=fp[top-0];top++;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+I[V(esp+0x4)>>2]=edx;
+edx=I[V(ecx+0x10)>>2];
+fp[top]=fp[top]*F[V(esp+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+I[V(esp)>>2]=edx;
+fp[top]=fp[top]*F[V(esp)>>2];
+fp[top+1]=F[V(eax+0x18)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+eax=I[V(ecx+0x18)>>2];
+I[V(esp+0xc)>>2]=eax;
+tmp=F[V(0x10739010)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=0;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x40);
+if(!t){pc=0x107100b8;continue;}
+top--;
+fp[top+1]=F[V(0x107390e0)>>2];top++;
+case 0x107100b8:
+fp[top+1]=F[V(0x1073902c)>>2];top++;
+fp[top-0]=fp[top-0]/fp[top-1];
+eax=I[V(esp+0x14)>>2];
+fp[top+1]=F[V(esp+0xc)>>2];top++;
+fp[top+1]=fp[top-3];top++;
+fp[top+1]=F[V(esp+0xc)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-6];
+tmp=fp[top];fp[top]=fp[top-3];fp[top-3]=tmp;
+fp[top-6]=fp[top];top--;
+fp[top]=fp[top]*F[V(esp+0x10)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top]=fp[top]*F[V(esp)>>2];
+tmp=fp[top];fp[top]=fp[top-4];fp[top-4]=tmp;
+fp[top-2]=fp[top-2]-fp[top-0];top--;
+fp[top]=fp[top]*F[V(esp+0x4)>>2];
+fp[top-3]=fp[top-3]-fp[top-0];top--;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top-0]=fp[top-0]*fp[top-3];
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+F[V(eax)>>2]=fp[top];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(eax+0x4)>>2]=fp[top];top--;
+top--;
+top--;
+esp=(t=((esp)+(0x8))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f107108f0(){let pc=275843312,t=0,tmp=0; for(;;)switch(pc){
+case 0x107108f0:
+esp=(t=((esp)-(0x84))|0);
+eax=I[V(0x1073b320)>>2];
+ecx=I[V(0x10863ad8)>>2];
+I[V(esp-=4)>>2]=ebx;
+I[V(esp+0x14)>>2]=eax;
+I[V(esp-=4)>>2]=ebp;
+eax=(t=((eax)|(-0x1))|0);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+t=(ecx&ecx);
+if(t){pc=0x10710915;continue;}
+I[V(0x1073b320)>>2]=eax;
+case 0x10710915:
+ecx=0x8;
+esi=0x1078c828;
+edi=(esp+0x54);
+I[V(esp+0x30)>>2]=eax;
+eax=I[V(0x107f0a28)>>2];
+I[V(esp+0x1c)>>2]=-856983133;
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+fp[top+1]=F[V(esp+0x5c)>>2];top++;
+fp[top]=fp[top]-F[V(0x10739098)>>2];
+eax=(t=((eax)<<(0xd))|0);
+ecx=0x8;
+esi=(esp+0x54);
+t=(W[V(eax+0x1078ddb2)>>1])-(0x0);
+edi=(esp+0x74);
+tmp=ecx*4;if(tmp) B.copyWithin(V(edi),V(esi),V(esi)+tmp);edi+=tmp;esi+=tmp;ecx=0;
+F[V(esp+0x5c)>>2]=fp[top];top--;
+I[V(esp+0x18)>>2]=0x4ceb79a3;
+I[V(esp+0x2c)>>2]=0x0;
+I[V(esp+0x28)>>2]=eax;
+if(t<=0){pc=0x10710ff7;continue;}
+ecx=(eax+0x1078d312);
+I[V(esp+0x24)>>2]=ecx;
+ecx=I[V(0x107678f8)>>2];
+case 0x10710988:
+edx=I[V(esp+0x24)>>2];
+esi=(W[V(edx)>>1]<<16>>16);
+I[V(esp+0x14)>>2]=esi;
+esi=(t=((esi)<<(0x7))|0);
+eax=(eax&~65535)|(((W[V(ecx+esi+0x5a)>>1])&65535)<<0);
+t=((eax>>0&65535))-(0x1f);
+if(t<0){pc=0x107109c8;continue;}
+t=((eax>>0&65535))-(0x27);
+if(t>0){pc=0x107109c8;continue;}
+eax=(eax&~255)|(((B[V(ecx+esi+0x72)])&255)<<0);
+eax=(eax&~255)|((((t=(((eax>>0&255))+(1))|0))&255)<<0);
+B[V(ecx+esi+0x72)]=(eax>>0&255);
+edx=(edx&~255)|((((eax>>0&255))&255)<<0);
+eax=(eax&~255)|(((B[V(ecx+esi+0x73)])&255)<<0);
+edi=((eax>>0&255)<<16>>16);
+edx=((edx>>0&255)<<16>>16);
+edi=(t=((edi)-(1))|0);
+t=(edx)-(edi);
+if(t<=0){pc=0x107109c8;continue;}
+eax=(eax&~255)|((((-(eax>>0&255))|0)&255)<<0);
+B[V(ecx+esi+0x72)]=(eax>>0&255);
+case 0x107109c8:
+edi=(W[V(ecx+esi+0x4)>>1]<<16>>16);
+ebp=(W[V(ecx+esi+0x6)>>1]<<16>>16);
+ebx=(t=((ebx)^(ebx))|0);
+t=(edi)-(ebp);
+if(!t){pc=0x107109f3;continue;}
+eax=I[V(esp+0x14)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275843554; f10724260();
+esp=(t=((esp)+(0x4))|0);
+t=(eax&eax);
+if(t){pc=0x10710a04;continue;}
+ecx=I[V(0x107678f8)>>2];
+t=(edi)-(ebp);
+if(t){pc=0x10710a0f;continue;}
+case 0x107109f3:
+ecx=I[V(esp+0x14)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=275843581; f107243e0();
+esp=(t=((esp)+(0x4))|0);
+t=(eax&eax);
+if(!t){pc=0x10710a09;continue;}
+case 0x10710a04:
+ebx=0x1;
+case 0x10710a09:
+ecx=I[V(0x107678f8)>>2];
+case 0x10710a0f:
+edx=(W[V(ecx+esi)>>1]<<16>>16);
+eax=I[V(0x10778f70)>>2];
+edx=(t=((edx)<<(0x5))|0);
+t=(ebx&ebx);
+fp[top+1]=F[V(edx+eax+0x8)>>2];top++;
+F[V(esp+0x10)>>2]=fp[top];top--;
+if(!t){pc=0x10710b02;continue;}
+t=(W[V(ecx+esi+0x5a)>>1])-(0xc8);
+if(t){pc=0x10710a85;continue;}
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+tmp=F[V(esp+0x10)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710b02;continue;}
+t=(I[V(esp+0x20)>>2])-(-0x1);
+if(t){pc=0x10710a79;continue;}
+ecx=I[V(0x1078c830)>>2];
+edx=I[V(0x1078c82c)>>2];
+eax=I[V(0x1078c828)>>2];
+I[V(esp-=4)>>2]=ecx;
+ecx=I[V(0x1085ad9c)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+giveBack(0x10710a6b);
+ecx=I[V(0x107678f8)>>2];
+esp=(t=((esp)+(0x10))|0);
+case 0x10710a79:
+edx=I[V(esp+0x14)>>2];
+I[V(0x1073b320)>>2]=edx;
+if(true){pc=0x10710b02;continue;}
+case 0x10710a85:
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(0x1073b23c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710acb;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10710acb;continue;}
+eax=I[V(esp+0x10)>>2];
+edx=I[V(esp+0x14)>>2];
+I[V(esp+0x1c)>>2]=eax;
+I[V(esp+0x30)>>2]=edx;
+case 0x10710acb:
+eax=I[V(0x10855710)>>2];
+edx=I[V(0x107678e0)>>2];
+eax=(t=((eax)+(edx))|0);
+I[V(esp+0x14)>>2]=eax;
+fp[top+1]=I[V(esp+0x14)>>2];top++;
+tmp=F[V(esp+0x10)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710b02;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x18)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710b02;continue;}
+eax=I[V(esp+0x10)>>2];
+I[V(esp+0x18)>>2]=eax;
+case 0x10710b02:
+edx=I[V(esp+0x28)>>2];
+eax=I[V(esp+0x2c)>>2];
+edi=I[V(esp+0x24)>>2];
+eax=(t=((eax)+(1))|0);
+edx=(W[V(edx+0x1078ddb2)>>1]<<16>>16);
+edi=(t=((edi)+(0x2))|0);
+t=(eax)-(edx);
+I[V(esp+0x2c)>>2]=eax;
+I[V(esp+0x24)>>2]=edi;
+if(t<0){pc=0x10710988;continue;}
+eax=I[V(esp+0x28)>>2];
+case 0x10710b2d:
+ebx=(t=((ebx)^(ebx))|0);
+t=(W[V(eax+0x1078d310)>>1])-((ebx>>0&65535));
+if(t<=0){pc=0x10710c46;continue;}
+edi=(eax+0x1078c870);
+case 0x10710b42:
+edx=(W[V(edi)>>1]<<16>>16);
+esi=I[V(0x107678f0)>>2];
+eax=edx;
+eax=(t=((eax)<<(0x7))|0);
+esi=(t=((esi)+(eax))|0);
+eax=(eax&~255)|(((B[V(esi+0x20)])&255)<<0);
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10710c2f;continue;}
+fp[top+1]=F[V(esi+0x18)>>2];top++;
+tmp=F[V(0x10739038)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710b81;continue;}
+fp[top+1]=F[V(esi+0x18)>>2];top++;
+tmp=F[V(0x107390e8)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710c2f;continue;}
+case 0x10710b81:
+ecx=(esp+0x34);
+eax=(esp+0x54);
+I[V(esp-=4)>>2]=ecx;
+ecx=(esp+0x78);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275843990; f107102c0();
+ecx=eax;
+esp=(t=((esp)+(0x10))|0);
+t=(ecx&ecx);
+if(!t){pc=0x10710c29;continue;}
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(0x1073b23c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710bee;continue;}
+t=(ecx)-(0x2);
+if(t){pc=0x10710bee;continue;}
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10710bee;continue;}
+edx=I[V(esp+0x3c)>>2];
+I[V(esp+0x30)>>2]=-1;
+I[V(esp+0x1c)>>2]=edx;
+case 0x10710bee:
+eax=I[V(0x107678e0)>>2];
+edx=I[V(0x10855710)>>2];
+edx=(t=((edx)+(eax))|0);
+I[V(esp+0x20)>>2]=edx;
+fp[top+1]=I[V(esp+0x20)>>2];top++;
+tmp=F[V(esp+0x3c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710c29;continue;}
+t=(ecx)-(0x1);
+if(t){pc=0x10710c29;continue;}
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=F[V(esp+0x18)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((ecx>>0&255)&(eax>>8&255));
+if(!t){pc=0x10710c29;continue;}
+eax=I[V(esp+0x3c)>>2];
+I[V(esp+0x18)>>2]=eax;
+case 0x10710c29:
+ecx=I[V(0x107678f8)>>2];
+case 0x10710c2f:
+edx=I[V(esp+0x28)>>2];
+ebx=(t=((ebx)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+eax=(W[V(edx+0x1078d310)>>1]<<16>>16);
+t=(ebx)-(eax);
+if(t<0){pc=0x10710b42;continue;}
+case 0x10710c46:
+eax=I[V(0x107f0a18)>>2];
+t=(eax&eax);
+if(t<0){pc=0x10710f02;continue;}
+eax=(t=((eax)<<(0xd))|0);
+ebx=eax;
+I[V(esp+0x2c)>>2]=0x0;
+I[V(esp+0x28)>>2]=ebx;
+t=(W[V(ebx+0x1078ddb2)>>1])-(0x0);
+if(t<=0){pc=0x10710ded;continue;}
+edx=(ebx+0x1078d312);
+I[V(esp+0x24)>>2]=edx;
+case 0x10710c7c:
+eax=I[V(esp+0x24)>>2];
+esi=(W[V(eax)>>1]<<16>>16);
+I[V(esp+0x14)>>2]=esi;
+esi=(t=((esi)<<(0x7))|0);
+eax=(eax&~65535)|(((W[V(ecx+esi+0x5a)>>1])&65535)<<0);
+t=((eax>>0&65535))-(0x1f);
+if(t<0){pc=0x10710cbc;continue;}
+t=((eax>>0&65535))-(0x27);
+if(t>0){pc=0x10710cbc;continue;}
+eax=(eax&~255)|(((B[V(ecx+esi+0x72)])&255)<<0);
+eax=(eax&~255)|((((t=(((eax>>0&255))+(1))|0))&255)<<0);
+B[V(ecx+esi+0x72)]=(eax>>0&255);
+edx=(edx&~255)|((((eax>>0&255))&255)<<0);
+eax=(eax&~255)|(((B[V(ecx+esi+0x73)])&255)<<0);
+edi=((eax>>0&255)<<16>>16);
+edx=((edx>>0&255)<<16>>16);
+edi=(t=((edi)-(1))|0);
+t=(edx)-(edi);
+if(t<=0){pc=0x10710cbc;continue;}
+eax=(eax&~255)|((((-(eax>>0&255))|0)&255)<<0);
+B[V(ecx+esi+0x72)]=(eax>>0&255);
+case 0x10710cbc:
+ebp=(W[V(ecx+esi+0x4)>>1]<<16>>16);
+ebx=(W[V(ecx+esi+0x6)>>1]<<16>>16);
+edi=(t=((edi)^(edi))|0);
+t=(ebp)-(ebx);
+if(!t){pc=0x10710ce7;continue;}
+eax=I[V(esp+0x14)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275844310; f10724260();
+esp=(t=((esp)+(0x4))|0);
+t=(eax&eax);
+if(t){pc=0x10710cf8;continue;}
+ecx=I[V(0x107678f8)>>2];
+t=(ebp)-(ebx);
+if(t){pc=0x10710d03;continue;}
+case 0x10710ce7:
+ecx=I[V(esp+0x14)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=275844337; f107243e0();
+esp=(t=((esp)+(0x4))|0);
+t=(eax&eax);
+if(!t){pc=0x10710cfd;continue;}
+case 0x10710cf8:
+edi=0x1;
+case 0x10710cfd:
+ecx=I[V(0x107678f8)>>2];
+case 0x10710d03:
+edx=(W[V(ecx+esi)>>1]<<16>>16);
+eax=I[V(0x10778f70)>>2];
+edx=(t=((edx)<<(0x5))|0);
+t=(edi&edi);
+fp[top+1]=F[V(edx+eax+0x8)>>2];top++;
+F[V(esp+0x10)>>2]=fp[top];top--;
+if(!t){pc=0x10710dc2;continue;}
+t=(W[V(ecx+esi+0x5a)>>1])-(0xc8);
+if(t){pc=0x10710d45;continue;}
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+tmp=F[V(esp+0x10)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710d45;continue;}
+edx=I[V(esp+0x14)>>2];
+I[V(0x1073b320)>>2]=edx;
+if(true){pc=0x10710dc2;continue;}
+case 0x10710d45:
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(0x1073b23c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710d8b;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10710d8b;continue;}
+eax=I[V(esp+0x10)>>2];
+edx=I[V(esp+0x14)>>2];
+I[V(esp+0x1c)>>2]=eax;
+I[V(esp+0x30)>>2]=edx;
+case 0x10710d8b:
+eax=I[V(0x107678e0)>>2];
+edx=I[V(0x10855710)>>2];
+edx=(t=((edx)+(eax))|0);
+I[V(esp+0x20)>>2]=edx;
+fp[top+1]=I[V(esp+0x20)>>2];top++;
+tmp=F[V(esp+0x10)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710dc2;continue;}
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+tmp=F[V(esp+0x18)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710dc2;continue;}
+eax=I[V(esp+0x10)>>2];
+I[V(esp+0x18)>>2]=eax;
+case 0x10710dc2:
+edx=I[V(esp+0x28)>>2];
+eax=I[V(esp+0x2c)>>2];
+edi=I[V(esp+0x24)>>2];
+eax=(t=((eax)+(1))|0);
+edx=(W[V(edx+0x1078ddb2)>>1]<<16>>16);
+edi=(t=((edi)+(0x2))|0);
+t=(eax)-(edx);
+I[V(esp+0x2c)>>2]=eax;
+I[V(esp+0x24)>>2]=edi;
+if(t<0){pc=0x10710c7c;continue;}
+ebx=I[V(esp+0x28)>>2];
+case 0x10710ded:
+ebp=(t=((ebp)^(ebp))|0);
+t=(W[V(ebx+0x1078d310)>>1])-((ebp>>0&65535));
+if(t<=0){pc=0x10710f02;continue;}
+edi=(ebx+0x1078c870);
+case 0x10710e02:
+edx=(W[V(edi)>>1]<<16>>16);
+esi=I[V(0x107678f0)>>2];
+eax=edx;
+eax=(t=((eax)<<(0x7))|0);
+esi=(t=((esi)+(eax))|0);
+eax=(eax&~255)|(((B[V(esi+0x20)])&255)<<0);
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10710eef;continue;}
+fp[top+1]=F[V(esi+0x18)>>2];top++;
+tmp=F[V(0x10739038)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710e41;continue;}
+fp[top+1]=F[V(esi+0x18)>>2];top++;
+tmp=F[V(0x107390e8)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710eef;continue;}
+case 0x10710e41:
+ecx=(esp+0x34);
+eax=(esp+0x54);
+I[V(esp-=4)>>2]=ecx;
+ecx=(esp+0x78);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275844694; f107102c0();
+ecx=eax;
+esp=(t=((esp)+(0x10))|0);
+t=(ecx&ecx);
+if(!t){pc=0x10710ee9;continue;}
+fp[top+1]=I[V(0x1073b314)>>2];top++;
+fp[top+1]=I[V(0x1078c804)>>2];top++;
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=fp[top];fp[top]=fp[top-2];fp[top-2]=tmp;
+fp[top]=fp[top]*F[V(0x1073b23c)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top-1]=fp[top-1]+fp[top-0];top--;
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10710eae;continue;}
+t=(ecx)-(0x2);
+if(t){pc=0x10710eae;continue;}
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=F[V(esp+0x1c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(t){pc=0x10710eae;continue;}
+edx=I[V(esp+0x3c)>>2];
+I[V(esp+0x30)>>2]=-1;
+I[V(esp+0x1c)>>2]=edx;
+case 0x10710eae:
+eax=I[V(0x107678e0)>>2];
+edx=I[V(0x10855710)>>2];
+edx=(t=((edx)+(eax))|0);
+I[V(esp+0x20)>>2]=edx;
+fp[top+1]=I[V(esp+0x20)>>2];top++;
+tmp=F[V(esp+0x3c)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x10710ee9;continue;}
+t=(ecx)-(0x1);
+if(t){pc=0x10710ee9;continue;}
+fp[top+1]=F[V(esp+0x3c)>>2];top++;
+tmp=F[V(esp+0x18)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((ecx>>0&255)&(eax>>8&255));
+if(!t){pc=0x10710ee9;continue;}
+eax=I[V(esp+0x3c)>>2];
+I[V(esp+0x18)>>2]=eax;
+case 0x10710ee9:
+ecx=I[V(0x107678f8)>>2];
+case 0x10710eef:
+edx=(W[V(ebx+0x1078d310)>>1]<<16>>16);
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+t=(ebp)-(edx);
+if(t<0){pc=0x10710e02;continue;}
+case 0x10710f02:
+edx=I[V(esp+0x30)>>2];
+esi=(t=((esi)^(esi))|0);
+t=(edx)-(esi);
+if(t<0){pc=0x10710fc8;continue;}
+eax=edx;
+eax=(t=((eax)<<(0x7))|0);
+ecx=(t=((ecx)+(eax))|0);
+eax=(eax&~65535)|(((W[V(ecx+0x5a)>>1])&65535)<<0);
+t=((eax>>0&65535))-(0xa);
+if(t<0){pc=0x10710f27;continue;}
+t=((eax>>0&65535))-(0x1d);
+if(t<=0){pc=0x10710f31;continue;}
+case 0x10710f27:
+t=((eax>>0&65535))-(0x3e7);
+if(t){pc=0x10710fc8;continue;}
+case 0x10710f31:
+t=(I[V(0x10779108)>>2])-(esi);
+if(t){pc=0x10710fc8;continue;}
+t=(I[V(0x1073b31c)>>2])-(edx);
+if(!t){pc=0x10710fd2;continue;}
+eax=(eax&~255)|(((B[V(ecx+0x74)])&255)<<0);
+I[V(0x1073b31c)>>2]=edx;
+t=((eax>>0&255)<<24);
+if(!t){pc=0x10710f68;continue;}
+I[V(0x10863adc)>>2]=0x1;
+I[V(0x10863ae0)>>2]=esi;
+if(true){pc=0x10710f78;continue;}
+case 0x10710f68:
+I[V(0x10863adc)>>2]=esi;
+I[V(0x10863ae0)>>2]=0x1;
+case 0x10710f78:
+edx=(W[V(ecx+0x4)>>1]<<16>>16);
+esi=(W[V(ecx)>>1]<<16>>16);
+ecx=I[V(0x10778f70)>>2];
+edx=(t=((edx)<<(0x5))|0);
+esi=(t=((esi)<<(0x5))|0);
+eax=(edx+ecx);
+ecx=(t=((ecx)+(esi))|0);
+edx=I[V(0x1073b2f4)>>2];
+fp[top+1]=F[V(ecx+0x4)>>2];top++;
+fp[top+1]=F[V(ecx)>>2];top++;
+fp[top]=fp[top]+F[V(eax)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]+F[V(eax+0x4)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(0x10739008)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+fp[top]=fp[top]*F[V(0x10739008)>>2];
+tmp=fp[top];fp[top]=fp[top-1];fp[top-1]=tmp;
+F[V(0x1081f8e4)>>2]=fp[top];top--;
+I[V(0x10863ab8)>>2]=edx;
+F[V(0x1081f8dc)>>2]=fp[top];top--;
+if(true){pc=0x10710fd2;continue;}
+case 0x10710fc8:
+I[V(0x1073b31c)>>2]=-1;
+case 0x10710fd2:
+fp[top+1]=F[V(esp+0x1c)>>2];top++;
+eax=I[V(esp+0x98)>>2];
+ecx=I[V(esp+0x9c)>>2];
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+F[V(eax)>>2]=fp[top];top--;
+fp[top+1]=F[V(esp+0x10)>>2];top++;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+F[V(ecx)>>2]=fp[top];top--;
+esp=(t=((esp)+(0x84))|0);
+esp+=4;return;
+case 0x10710ff7:
+ecx=I[V(0x107678f8)>>2];
+if(true){pc=0x10710b2d;continue;}
+default:throw Error("unreachable");}}
+function f10724260(){let pc=275923552,t=0,tmp=0; for(;;)switch(pc){
+case 0x10724260:
+eax=I[V(esp+0x4)>>2];
+ecx=I[V(0x107678f8)>>2];
+eax=(t=((eax)<<(0x7))|0);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=ebp;
+ebx=(ebx&~255)|(((B[V(eax+ecx+0x5e)])&255)<<0);
+edx=(eax+ecx);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+eax=(W[V(edx)>>1]<<16>>16);
+ecx=(W[V(edx+0x2)>>1]<<16>>16);
+esi=(W[V(edx+0x4)>>1]<<16>>16);
+edi=(W[V(edx+0x6)>>1]<<16>>16);
+t=((ebx>>0&255)<<24);
+if(t){pc=0x10724335;continue;}
+edx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(t=((eax)<<(0x5))|0);
+ebp=eax;
+ecx=(t=((ecx)<<(0x5))|0);
+ebx=ecx;
+eax=(edx+ebp);
+edx=(t=((edx)+(ebx))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923633; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+esi=(t=((esi)<<(0x5))|0);
+eax=(ecx+ebx);
+ecx=(t=((ecx)+(esi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923671; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+edi=(t=((edi)<<(0x5))|0);
+eax=(ecx+esi);
+ecx=(t=((ecx)+(edi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923709; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(ecx+edi);
+ecx=(t=((ecx)+(ebp))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923744; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107243cb;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x10724335:
+edx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(t=((eax)<<(0x5))|0);
+ebp=eax;
+ecx=(t=((ecx)<<(0x5))|0);
+ebx=ecx;
+eax=(edx+ebp);
+edx=(t=((edx)+(ebx))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923799; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+esi=(t=((esi)<<(0x5))|0);
+eax=(ecx+ebx);
+ecx=(t=((ecx)+(esi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923833; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+edi=(t=((edi)<<(0x5))|0);
+eax=(ecx+esi);
+ecx=(t=((ecx)+(edi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923867; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107243cb;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(ecx+edi);
+ecx=(t=((ecx)+(ebp))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275923898; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107243cb;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x107243cb:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f107243e0(){let pc=275923936,t=0,tmp=0; for(;;)switch(pc){
+case 0x107243e0:
+eax=I[V(esp+0x4)>>2];
+ecx=I[V(0x107678f8)>>2];
+eax=(t=((eax)<<(0x7))|0);
+I[V(esp-=4)>>2]=ebx;
+I[V(esp-=4)>>2]=esi;
+ebx=(ebx&~255)|(((B[V(eax+ecx+0x5e)])&255)<<0);
+edx=(eax+ecx);
+t=((ebx>>0&255)<<24);
+eax=(W[V(edx)>>1]<<16>>16);
+ecx=(W[V(edx+0x2)>>1]<<16>>16);
+esi=(W[V(edx+0x4)>>1]<<16>>16);
+I[V(esp-=4)>>2]=edi;
+if(t){pc=0x10724481;continue;}
+edx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(t=((eax)<<(0x5))|0);
+ebx=eax;
+ecx=(t=((ecx)<<(0x5))|0);
+edi=ecx;
+eax=(edx+ebx);
+edx=(t=((edx)+(edi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924008; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107244f4;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+esi=(t=((esi)<<(0x5))|0);
+eax=(ecx+edi);
+ecx=(t=((ecx)+(esi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924046; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107244f4;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(ecx+esi);
+ecx=(t=((ecx)+(ebx))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924081; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t>0){pc=0x107244f4;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x10724481:
+edx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(t=((eax)<<(0x5))|0);
+ebx=eax;
+ecx=(t=((ecx)<<(0x5))|0);
+edi=ecx;
+eax=(edx+ebx);
+edx=(t=((edx)+(edi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924131; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107244f4;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+esi=(t=((esi)<<(0x5))|0);
+eax=(ecx+edi);
+ecx=(t=((ecx)+(esi))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924165; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107244f4;continue;}
+ecx=I[V(0x10778f70)>>2];
+I[V(esp-=4)>>2]=0x1078c828;
+eax=(ecx+esi);
+ecx=(t=((ecx)+(ebx))|0);
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275924196; f10710010();
+esp=(t=((esp)+(0x10))|0);
+t=(eax&eax);
+if(t<0){pc=0x107244f4;continue;}
+eax=0x1;
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+case 0x107244f4:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f1071bbda(entry){let pc=entry||275889114,t=0,tmp=0; for(;;)switch(pc){
+case 0x1071bbda:
+ecx=I[V(esp+0x30)>>2];
+I[V(esp+0x2c)>>2]=0x1;
+t=(ecx)-(esi);
+I[V(esp+0x24)>>2]=esi;
+I[V(esp+0x20)>>2]=esi;
+I[V(esp+0x14)>>2]=esi;
+if(t<=0){pc=0x1071bec8;continue;}
+edi=I[V(0x108639bc)>>2];
+esi=I[V(0x1073b220)>>2];
+ebp=I[V(0x107678f8)>>2];
+ebx=I[V(0x1073b228)>>2];
+edx=(esp+0x3c);
+ecx=(esp+0x424);
+I[V(esp+0x1c)>>2]=edx;
+edx=I[V(0x1073b224)>>2];
+I[V(esp+0x18)>>2]=ecx;
+ecx=I[V(0x107678f0)>>2];
+I[V(esp+0x28)>>2]=eax;
+if(true){pc=0x1071bc4f;continue;}
+case 0x1071bc37:
+edx=I[V(0x1073b224)>>2];
+ebx=I[V(0x1073b228)>>2];
+edi=I[V(0x108639bc)>>2];
+esi=I[V(0x1073b220)>>2];
+case 0x1071bc4f:
+eax=I[V(esp+0x28)>>2];
+eax=I[V(eax)>>2];
+t=(eax&0x10000000);
+if(!t){pc=0x1071bc6b;continue;}
+eax=(t=((eax)&(-268435457))|0);
+I[V(esp+0x10)>>2]=0x20;
+if(true){pc=0x1071bc73;continue;}
+case 0x1071bc6b:
+I[V(esp+0x10)>>2]=0x2;
+case 0x1071bc73:
+t=(eax)-(edi);
+if(t<0){pc=0x1071bd97;continue;}
+t=(eax)-(esi);
+if(t>=0){pc=0x1071bd9f;continue;}
+eax=(t=((eax)-(edi))|0);
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+edx=(edx&~255)|(((B[V(ecx+esi+0x68)])&255)<<0);
+t=((edx>>0&255)<<24);
+if(t>=0){pc=0x1071bea8;continue;}
+edx=(edx&~255)|(((B[V(ecx+esi+0x70)])&255)<<0);
+t=((edx>>0&255)<<24);
+if(!t){pc=0x1071bea8;continue;}
+ebx=(ebx&~65535)|(((W[V(ecx+esi+0x24)>>1])&65535)<<0);
+t=((ebx>>0&65535))-(0x4);
+if(!t){pc=0x1071bea8;continue;}
+edx=(B[V(ecx+esi+0x21)]<<24>>24);
+t=(edx)-(I[V(0x107f0a28)>>2]);
+edi=(B[V(ecx+esi+0x22)]<<24>>24);
+if(!t){pc=0x1071bcec;continue;}
+t=(edi)-(I[V(0x107f0a28)>>2]);
+if(!t){pc=0x1071bcec;continue;}
+t=(I[V(0x107f0a18)>>2])-(0x0);
+if(t<0){pc=0x1071bea8;continue;}
+t=(edx)-(I[V(0x107f0a18)>>2]);
+if(!t){pc=0x1071bcec;continue;}
+t=(edi)-(I[V(0x107f0a18)>>2]);
+if(t){pc=0x1071bea8;continue;}
+case 0x1071bcec:
+t=(edi&edi);
+if(t>=0){pc=0x1071bcff;continue;}
+t=((ebx>>0&65535))-(0x46);
+if(!t){pc=0x1071bcff;continue;}
+ecx=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=0x1;
+if(true){pc=0x1071bd06;continue;}
+case 0x1071bcff:
+ecx=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=0x0;
+case 0x1071bd06:
+edx=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=275889427; f10724500();
+ecx=I[V(0x107678f0)>>2];
+eax=I[V(0x10778f70)>>2];
+edx=(W[V(ecx+esi+0xc)>>1]<<16>>16);
+edi=(W[V(ecx+esi+0xe)>>1]<<16>>16);
+edx=(t=((edx)<<(0x5))|0);
+edi=(t=((edi)<<(0x5))|0);
+fp[top+1]=F[V(edx+eax+0x8)>>2];top++;
+fp[top+1]=F[V(edi+eax+0x8)>>2];top++;
+edx=(edx+eax+0x8);
+edi=(edi+eax+0x8);
+tmp=fp[top-1];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=2;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x1);
+if(!t){pc=0x1071bd4b;continue;}
+fp[top+1]=F[V(edx)>>2];top++;
+if(true){pc=0x1071bd4d;continue;}
+case 0x1071bd4b:
+fp[top+1]=F[V(edi)>>2];top++;
+case 0x1071bd4d:
+tmp=F[V(0x1073b324)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071bd6b;continue;}
+eax=I[V(0x10863a9c)>>2];
+edx=(t=((edx)^(edx))|0);
+tmp=I[V(0x1073b24c)>>2]>>>0;edx=(eax>>>0)%tmp|0;eax=(eax>>>0)/tmp|0;
+t=(edx&edx);
+if(true){pc=0x1071bd72;continue;}
+case 0x1071bd6b:
+t=(B[V(0x10863a9c)]&0x1);
+case 0x1071bd72:
+if(t){pc=0x1071c9b5;continue;}
+edx=(W[V(ecx+esi+0x5e)>>1]<<16>>16);
+eax=(ecx+esi+0x5e);
+ebp=I[V(0x107678f8)>>2];
+edx=(edx&~65535)|(((W[V(4*edx+0x10767100)>>1])&65535)<<0);
+W[V(eax)>>1]=(edx>>0&65535);
+if(true){pc=0x1071bea8;continue;}
+case 0x1071bd97:
+t=(eax)-(esi);
+if(t<0){pc=0x1071c934;continue;}
+case 0x1071bd9f:
+t=(eax)-(edx);
+if(t>=0){pc=0x1071c938;continue;}
+eax=(t=((eax)-(esi))|0);
+edi=I[V(0x107f0a28)>>2];
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+edx=(B[V(ebp+esi+0x5c)]<<24>>24);
+ebx=(B[V(ebp+esi+0x5d)]<<24>>24);
+t=(edx)-(edi);
+if(!t){pc=0x1071bde0;continue;}
+t=(ebx)-(edi);
+if(!t){pc=0x1071bde0;continue;}
+edi=I[V(0x107f0a18)>>2];
+t=(edi&edi);
+if(t<0){pc=0x1071bea8;continue;}
+t=(edx)-(edi);
+if(!t){pc=0x1071bde0;continue;}
+t=(ebx)-(edi);
+if(t){pc=0x1071bea8;continue;}
+case 0x1071bde0:
+edi=(edi&~65535)|(((W[V(ebp+esi+0x5a)>>1])&65535)<<0);
+t=((edi>>0&65535))-(0xa);
+if(t<0){pc=0x1071bdf5;continue;}
+t=((edi>>0&65535))-(0x1d);
+if(t<=0){pc=0x1071bea8;continue;}
+case 0x1071bdf5:
+t=((edi>>0&65535))-(0x3e7);
+if(!t){pc=0x1071bea8;continue;}
+t=(eax)-(0x2);
+if(t<0){pc=0x1071be28;continue;}
+edx=(edx&~65535)|(((W[V(ebp+esi-0xa6)>>1])&65535)<<0);
+t=((edx>>0&65535))-(0xa);
+if(t<0){pc=0x1071be1d;continue;}
+t=((edx>>0&65535))-(0x1d);
+if(t<=0){pc=0x1071bea8;continue;}
+case 0x1071be1d:
+t=((edx>>0&65535))-(0x3e7);
+if(!t){pc=0x1071bea8;continue;}
+case 0x1071be28:
+t=((edi>>0&65535))-(0xc8);
+if(!t){pc=0x1071bea8;continue;}
+t=((edi>>0&65535))-(0x46);
+if(!t){pc=0x1071bea8;continue;}
+t=(ebx&ebx);
+if(t<0){pc=0x1071be42;continue;}
+ecx=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=0x0;
+if(true){pc=0x1071be49;continue;}
+case 0x1071be42:
+edx=I[V(esp+0x10)>>2];
+I[V(esp-=4)>>2]=edx;
+I[V(esp-=4)>>2]=0x1;
+case 0x1071be49:
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275889743; f107248d0();
+ebp=I[V(0x107678f8)>>2];
+ecx=I[V(0x10778f70)>>2];
+eax=(W[V(ebp+esi)>>1]<<16>>16);
+eax=(t=((eax)<<(0x5))|0);
+fp[top+1]=F[V(eax+ecx+0x8)>>2];top++;
+tmp=F[V(0x1073b324)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x1071be85;continue;}
+eax=I[V(0x10863a9c)>>2];
+edx=(t=((edx)^(edx))|0);
+tmp=I[V(0x1073b24c)>>2]>>>0;edx=(eax>>>0)%tmp|0;eax=(eax>>>0)/tmp|0;
+t=(edx&edx);
+if(true){pc=0x1071be8c;continue;}
+case 0x1071be85:
+t=(B[V(0x10863a9c)]&0x1);
+case 0x1071be8c:
+if(t){pc=0x1071bea2;continue;}
+edx=(W[V(ebp+esi+0x58)>>1]<<16>>16);
+eax=(ebp+esi+0x58);
+ecx=(ecx&~65535)|(((W[V(4*edx+0x10766890)>>1])&65535)<<0);
+W[V(eax)>>1]=(ecx>>0&65535);
+case 0x1071bea2:
+ecx=I[V(0x107678f0)>>2];
+case 0x1071bea8:
+eax=I[V(esp+0x14)>>2];
+esi=I[V(esp+0x28)>>2];
+edx=I[V(esp+0x30)>>2];
+eax=(t=((eax)+(1))|0);
+esi=(t=((esi)+(0x4))|0);
+t=(eax)-(edx);
+I[V(esp+0x14)>>2]=eax;
+I[V(esp+0x28)>>2]=esi;
+if(t<0){pc=0x1071bc37;continue;}
+case 0x1071bec8:
+giveBack(0x1071bec8);
+case 0x1071c934:
+t=(eax)-(edx);
+if(t<0){pc=0x1071c970;continue;}
+case 0x1071c938:
+t=(eax)-(ebx);
+if(t>=0){pc=0x1071c978;continue;}
+ecx=I[V(esp+0x2c)>>2];
+t=(ecx&ecx);
+if(!t){pc=0x1071c94c;continue;}
+I[V(esp+0x2c)>>2]=0x0;
+case 0x1071c94c:
+ecx=I[V(esp+0x18)>>2];
+edi=I[V(esp+0x20)>>2];
+eax=(t=((eax)-(edx))|0);
+edi=(t=((edi)+(1))|0);
+I[V(ecx)>>2]=eax;
+ecx=(t=((ecx)+(0x4))|0);
+eax=(t=((eax)+(edx))|0);
+edx=I[V(0x1085ac74)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp+0x24)>>2]=edi;
+I[V(esp+0x1c)>>2]=ecx;
+I[V(esp-=4)>>2]=edx;
+if(true){pc=0x1071c99f;continue;}
+case 0x1071c970:
+t=(eax)-(ebx);
+if(t<0){pc=0x1071bea8;continue;}
+case 0x1071c978:
+ecx=I[V(0x1073b228)>>2];
+edx=I[V(esp+0x1c)>>2];
+edi=I[V(esp+0x24)>>2];
+eax=(t=((eax)-(ecx))|0);
+I[V(edx)>>2]=eax;
+edi=(t=((edi)+(1))|0);
+edx=(t=((edx)+(0x4))|0);
+eax=(t=((eax)+(ecx))|0);
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1085ac74)>>2];
+I[V(esp+0x28)>>2]=edi;
+I[V(esp+0x20)>>2]=edx;
+I[V(esp-=4)>>2]=eax;
+case 0x1071c99f:
+giveBack(0x1071c99f);
+ecx=I[V(0x107678f0)>>2];
+ebp=I[V(0x107678f8)>>2];
+if(true){pc=0x1071bea8;continue;}
+case 0x1071c9b5:
+ebp=I[V(0x107678f8)>>2];
+if(true){pc=0x1071bea8;continue;}
+default:throw Error("unreachable");}}
+// Return to an unhandled native call, with the original nested stack intact.
+const escaped={};
+const extra=new Set([0x1071bc37,0x10002420, 0x10002ed0, 0x10b01760, 0x10b01aa0, 0x10710010, 0x10724500, 0x107248d0, 0x107102c0, 0x10901ad0, 0x1071cb60, 0x107108f0, 0x1071bbda, 0x10709020]);
+let resume=0;
+function giveBack(address){resume=address;throw escaped;}
+function direct(target) {
+ switch(target) {
+  case 0x10014f30:return !(I[V(esp+20)>>2]&24);
+  case 0x10015220:return !(I[V(ecx+0x4ac)>>2]&0x1000000);
+  case 0x10001350:return I[V(I[V(ecx+0x58)>>2]+4)>>2]===1;
+  case 0x10002d70:{
+   const display=I[V(ecx+0x128)>>2], lighting=I[V(display+0x120)>>2];
+   return I[V(I[V(lighting)>>2]+0xc)>>2]===0x10a01550;
+  }
+  case 0x10006420:{
+   const display=I[V(ecx+0x128)>>2], texture=I[V(ecx+0x4b0)>>2];
+   return I[V(ecx+0x144)>>2] && !(I[V(texture+0x14)>>2]&0x1000000) &&
+       I[V(display+0x58)>>2] && !B[V(display+0x92)] && !B[V(0x100291a4)] &&
+       I[V(0x10029268)>>2]===0x10102c10;
+  }
+ }
+ return false;
+}
+
 const funcs=new Map([
+ [0x1071bc37,()=>f1071bbda(0x1071bc37)],
+ [0x10002420,f10002420],
+ [0x10002ed0,f10002ed0],
+ [0x10b01760,f10b01760],
+ [0x10b01aa0,f10b01aa0],
+ [0x10710010,f10710010],
+ [0x10724500,f10724500],
+ [0x107248d0,f107248d0],
+ [0x107102c0,f107102c0],
+ [0x10901ad0,f10901ad0],
+ [0x1071cb60,f1071cb60],
+ [0x107108f0,f107108f0],
+ [0x1071bbda,f1071bbda],
+ [0x10709020,f10709020],
+
  [0x10001ff0,f10001ff0],
  [0x10002d70,f10002d70],
  [0x100033a0,f100033a0],
@@ -6296,7 +12637,9 @@ function process(pc){
    }
  }
  if(pc===0x100074a0||pc===0x10007130) {
-   if(I[V(ecx+0x1ac)>>2]!==2||B[V(0x100291a4)]||I[V(ecx+0x1a0)>>2]>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
+   const mode=I[V(ecx+0x1ac)>>2];
+   const maskedMode=mode===7 && I[V(0x1002927c)>>2]===0x10104990 && I[V(ecx+0x1a0)>>2]<8;
+   if((mode!==2&&!maskedMode)||B[V(0x100291a4)]||I[V(ecx+0x1a0)>>2]>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
  }
  hit++;
  esp=cpu.reg_read(30);
@@ -6305,11 +12648,30 @@ function process(pc){
  top=-1;
  eax=cpu.reg_read(19)|0;edx=cpu.reg_read(24)|0;
  ebx=ebp=esi=edi=0;
- funcs.get(pc)();
+ if(extra.has(pc)){
+   ebx=cpu.reg_read('EBX')|0;ebp=cpu.reg_read('EBP')|0;esi=cpu.reg_read('ESI')|0;edi=cpu.reg_read('EDI')|0;
+   try{ funcs.get(pc)(); }
+   catch(e){
+     if(e!==escaped)throw e;
+     if(top!==-1)throw Error('x87 state at '+resume.toString(16)+' '+top);
+     cpu.reg_write('EBX',ebx);cpu.reg_write('EBP',ebp);cpu.reg_write('ESI',esi);cpu.reg_write('EDI',edi);
+     cpu.reg_write(30,esp);cpu.reg_write(19,eax);cpu.reg_write(22,ecx);cpu.reg_write(24,edx);
+     return resume;
+   }
+ } else funcs.get(pc)();
  if(top!==-1)throw Error('FPU '+pc.toString(16)+' '+top);
  cpu.reg_write(30,esp);cpu.reg_write(19,eax);cpu.reg_write(22,ecx);cpu.reg_write(24,edx);
  return ret;
 }
-return {funcs,process,stats:()=>[hit,skipped]};
+// The flight mesh loop has already checked the texture and fog modes.
+function invoke(pc,context,stack,control) {
+ refresh();
+ ecx=context;esp=stack;cw=control;top=-1;
+ ebx=ebp=esi=edi=0;
+ funcs.get(pc)();
+ if(top!==-1)throw Error('FPU '+pc.toString(16)+' '+top);
+ return eax&255;
+}
+return {funcs,process,invoke,stats:()=>[hit,skipped]};
 }
 

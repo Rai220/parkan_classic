@@ -1,7 +1,9 @@
+import {installFlight} from './flight.js';
+import {drawing} from './drawing.js';
 import {createCapture} from './scene.js';
 import {raster} from './raster.js';
 import {installArchiveSort} from './sort.js';
-import {scanfPC, scanCall} from './geometry.js';
+import {scanfPC, scanCall, installMeshLoaders} from './geometry.js';
 import {unpackPC, unpackCall} from './unpack.js';
 import { splitGuestBlocks } from './cpu/segments.js';
 import { createCPU } from "./cpu/index.js";
@@ -10,9 +12,9 @@ const regs = ['EAX','EBX','ECX','EDX','ESI','EDI','EBP','ESP','EIP','FPCW'];
 const text = new TextDecoder();
 const encode = new TextEncoder();
 
-export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trace=false}={}) {
-    const cpu=await createCPU();let fast;
-    const capture=createCapture(cpu);
+export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trace=false,take}={}) {
+    const cpu=await createCPU();let fast, shortcuts;
+    const capture=createCapture(cpu,take);
     let api, problem, eip, calls=0, slots={};
     const mem=()=>api.memory;
     const slice=(p,n)=>new Uint8Array(mem().buffer,p>>>0,n);
@@ -24,7 +26,17 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
         pk_setreg:(id,x)=>cpu.reg_write(regs[id],x>>>0),
         pk_run:p=>{
             if(trace && (++calls%100000===1))console.log('run',calls,p.toString(16),performance.now().toFixed(2));
-            try { eip=cpu.emu_start(p>>>0);while(eip===unpackPC||eip===scanfPC||fast.funcs.has(eip))eip=cpu.emu_start(eip===unpackPC?unpackCall(cpu):eip===scanfPC?scanCall(cpu):fast.process(eip)); } catch(e){console.error("cpu",calls,p.toString(16),cpu.reg_read("EIP").toString(16),cpu.reg_read("ESP").toString(16));throw e;}
+            try {
+                eip=cpu.emu_start(p>>>0);
+                for(;;){
+                    const draw=shortcuts.get(eip);
+                    if(draw)eip=cpu.emu_start(draw());
+                    else if(fast.funcs.has(eip))eip=cpu.emu_start(fast.process(eip));
+                    else if(eip===unpackPC)eip=cpu.emu_start(unpackCall(cpu));
+                    else if(eip===scanfPC)eip=cpu.emu_start(scanCall(cpu));
+                    else break;
+                }
+            } catch(e){console.error("cpu",calls,p.toString(16),cpu.reg_read("EIP").toString(16),cpu.reg_read("ESP").toString(16));throw e;}
             if(eip===0x10010560 || eip===0x10010740) capture.flush();
         },
         pk_exits:(p,n)=>{
@@ -32,7 +44,11 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
             splitGuestBlocks(cpu,exits);
             capture.install();
             installArchiveSort(cpu);
-            fast=raster(cpu);cpu.setExits([...exits,unpackPC,scanfPC,...fast.funcs.keys()]);
+            shortcuts=drawing(cpu);
+            installMeshLoaders(cpu,shortcuts);
+            fast=raster(cpu);
+            installFlight(cpu,fast);
+            cpu.setExits([...exits,...shortcuts.keys(),unpackPC,scanfPC,...fast.funcs.keys()]);
             for(const [addr,mode] of [[0x10014f52,8],[0x10014f62,16]]){
                 cpu.hook(addr,()=>{
                     const table=cpu.reg_read('ECX');

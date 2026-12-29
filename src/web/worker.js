@@ -7,6 +7,10 @@ import {audioImports} from './sound/worker.js';
 let game, smooth=false, running=false, clock=0, tick=0, pendingVideo='', dialog='', flags=0;
 let scheduled, lastTime=0, samples=0, next=0;
 let queue=[], lastPoint=[320,212], buttons=0, selected=-1;
+// Reuse the full-resolution transfer buffers across frames. Two sets are
+// normally in flight, one in the renderer and one in this worker.
+const pool=[], frameBytes=640*480*4;
+const take=()=>pool.pop()??new ArrayBuffer(frameBytes);
 const post=(type,fields={})=>postMessage({type,...fields});
 function report(kind,value) {
     if(kind===1)post('progress',{phase:'boot'});
@@ -24,7 +28,8 @@ function update(){
     flags=call('state');
     if((old&15)!==(flags&15))selected=-1;
     if(flags&16){running=false;post('finished');return;}
-    const rgba=game.pixels().slice();
+    const rgba=new Uint8Array(take());
+    rgba.set(game.pixels());
     const cam=smooth?camera(game,flags,rgba):null;
     const transfers=[rgba.buffer];
     if(cam?.sky)transfers.push(cam.sky);
@@ -101,8 +106,11 @@ onmessage=async({data:m})=>{
     try{
         switch(m.type){
         case 'init':
-            game=await engine(m.wasm,{report,sound:mem=>audioImports(mem),save:slots=>post('save',{slots})});
+            game=await engine(m.wasm,{report,take,sound:mem=>audioImports(mem),save:slots=>post('save',{slots})});
             post('vm');
+            break;
+        case 'recycle':
+            for(const b of m.buffers)if(b.byteLength===frameBytes&&pool.length<6)pool.push(b);
             break;
         case 'smooth':smooth=m.value;break;
         case 'file':

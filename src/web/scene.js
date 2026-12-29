@@ -65,7 +65,7 @@ function walker(mem,s) {
 
 // Float32 reciprocal forward distance. NGI's visible spans are valid only
 // at vrtFlush, before n3dClearBuffers. Bounds checks also rule out cycles.
-function depthMap(mem,s,left,top,w,h) {
+function depthMap(mem,s,left,top,w,h,take) {
     const pool = mem.u32(s+0x108);
     if (!pool) return null;
     const count = mem.u32(pool+8);
@@ -74,7 +74,8 @@ function depthMap(mem,s,left,top,w,h) {
     const address = pool+32;
     const base = mem.offset(address,count*16);
     const heads = mem.offset(s+0x130+top*16,h*16);
-    const z = new Float32Array(N);
+    const z = new Float32Array(take());
+    z.fill(0);
     let valid = 0;
     for (let row=0;row<h;row++) {
         let node=mem.view.getUint32(heads+row*16+12,true), start=left;
@@ -105,7 +106,7 @@ class Memory {
     vec(p) {return [this.f32(p),this.f32(p+4),this.f32(p+8)];}
 }
 
-export function createCapture(cpu) {
+export function createCapture(cpu,take=()=>new ArrayBuffer(N*4)) {
     let requested=false, enabled=false, flightSurface=0, sky=null, pose=null;
     let indexed=null;
     const lines=[];
@@ -155,7 +156,7 @@ export function createCapture(cpu) {
                 // The indexed flight area uses the final palette at flush.
                 const at=mem.offset(PALETTE,1024);
                 for (let k=0;k<256;k++) palette[k]=mem.view.getUint32(at+k*4,true)|0xff000000;
-                sky=new Uint32Array(N);
+                sky=new Uint32Array(take());
                 const start=top*W;
                 if (top) sky.fill(0xff000000,0,start);
                 for (let j=0;j<indexed.length;j++) sky[start+j]=palette[indexed[j]];
@@ -163,7 +164,7 @@ export function createCapture(cpu) {
             } else if (left===40 && top===76 && w===560 && h===273 && mem.u32(WALKER)===s &&
                        mem.u32(0x10863bc8) && !mem.u32(0x10863bc0) && !mem.u32(0x10863a54)) {
                 pose=walker(mem,s);
-                if (pose) pose.depth=depthMap(mem,s,left,top,w,h);
+                if (pose) pose.depth=depthMap(mem,s,left,top,w,h,take);
             }
         } catch {sky=pose=null;}
     }

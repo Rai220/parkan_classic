@@ -9,7 +9,7 @@ import {GameAudio} from './sound/player.js';
 import {Controls} from './controls.js';
 const $=id=>document.getElementById(id);
 const main=$('view'),quality=$('quality');
-let renderer,screenReady,session,walking,interiorReady=false,pendingCD,filmError='',entering=false;
+let submitted=null,renderer,screenReady,session,walking,interiorReady=false,pendingCD,filmError='',entering=false;
 let picker=__PICKER__||__PAGES__,sourceSet=!picker;
 const streaming=()=>__PAGES__&&online();
 try{const saved=localStorage.getItem('Parkan.quality');if([...quality.options].some(o=>o.value===saved))quality.value=saved;}catch{}
@@ -125,7 +125,7 @@ function error(err){
 function stop(){
  serial++;release();clearInterval(progressTimer);$('loading').classList.remove('working');
  session?.abort();session=null;pendingCD=null;walking=null;interiorReady=entering=false;
- worker?.terminate();worker=null; sound?.dispose();sound=null; player?.stop();
+ worker?.terminate();worker=null;submitted=null; sound?.dispose();sound=null; player?.stop();
  flags=0;ready=playing=false; main.dataset.tick='0'; main.dataset.mode='idle';
 }
 function title(){
@@ -261,6 +261,13 @@ function enterInterior(){
 function frame(m){
  const old=flags;flags=m.flags;
  renderer.draw(m);
+ // The backend has uploaded this frame and no longer needs the CPU
+ // buffers of the previous one. Keep the latest in case of GPU loss.
+ if(submitted){
+   const buffers=[submitted.rgba,submitted.camera?.sky,submitted.camera?.depth].filter(b=>b?.byteLength);
+   if(buffers.length)worker.postMessage({type:'recycle',buffers},buffers);
+ }
+ submitted=m;
  main.dataset.tick=m.tick;main.dataset.mode=flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
  if(!playing)return;
  if(entering&&!(flags&1024)){
@@ -291,13 +298,13 @@ function frame(m){
  if(m.fps)main.dataset.fps=String(m.fps);
  if((old&12)!==(flags&12) || (old&1)!==(flags&1))updateStatus();
 }
-function staged(name){
+function staged(name,vmReady){
  const token=serial;
  return stageFiles(name,worker,session.signal,(n,total)=>{
     if(token!==serial)return;
     const mb=n=>(n/1e6).toFixed(1).replace('.',',');
     meter(n/total*(name==='boot'?60:100),name==='boot'?'Загрузка рубки':'Подготовка к вылазке',mb(n)+' / '+mb(total)+' МБ');
- });
+ },vmReady);
 }
 function interior(){
  if(!walking){
@@ -344,12 +351,12 @@ async function start(load){
        const wasm=__PAGES__?await fetchBytes(__CORE__,signal):decode(__CORE__);
        if(token===serial)vm.postMessage({type:'init',wasm},[wasm.buffer]);
     };
-    await Promise.all([display(),prepared,init()]);
+    signal.addEventListener('abort',()=>fail(signal.reason),{once:true});
+    await Promise.all([display(),prepared,init(),streaming()?staged('boot',prepared):null]);
     if(token!==serial)return;
     motion();
     let i=0;
-    if(streaming())await staged('boot');
-    else for(const name of coreNames){
+    if(!streaming())for(const name of coreNames){
         const bytes=await read(name);
         if(token!==serial)return;
         vm.postMessage({type:'file',name,bytes},[bytes.buffer]);

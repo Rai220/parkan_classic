@@ -52,7 +52,7 @@ export async function preview(){
  }
 }
 export const track=(name,signal)=>chunk(data.audio[name.toUpperCase()],signal);
-export async function stageFiles(stage,vm,signal,progress){
+export async function stageFiles(stage,vm,signal,progress,vmReady){
  const groups=data[stage], total=groups.reduce((sum,g)=>sum+g.size,0);
  let done=0;
  // Keep at most one compressed archive and its result per decoding lane.
@@ -72,6 +72,9 @@ export async function stageFiles(stage,vm,signal,progress){
       const stream=new Blob(g.blocks).stream().pipeThrough(new DecompressionStream('gzip'));
       g.blocks=[];
       const raw=new Uint8Array(await new Response(stream).arrayBuffer());
+      // Decompression and worker initialization can overlap. Only the
+      // transfer into the emulated filesystem needs a ready worker.
+      if(vmReady)await vmReady;
       let p=0;
       for(const name of g.names){
          signal.throwIfAborted();
