@@ -62,7 +62,10 @@ function masked(addr,a) {
 
 function blit(addr,a) {
  if(addr>=0x10104990&&addr!==0x10105250)return masked(addr,a);
- const level=addr===0x10105250?8:(addr-0x10102c10)/224;
+ // NGI32BL mode 3 shares mode 2's lit perspective span arithmetic.
+ // Palette index zero leaves the existing destination pixel untouched.
+ const cutout=addr>=0x10103310 && addr<=0x10103a80;
+ const level=cutout?(addr-0x10103310)/272:addr===0x10105250?8:(addr-0x10102c10)/224;
  if(level<0||level>8||level%1)throw Error('unknown BL'+addr.toString(16));
  const p=V(a)>>2;
  let hi=I[p],lo=I[p+1]>>>0;
@@ -78,7 +81,9 @@ function blit(addr,a) {
     const map=(fade+(lit>>>8))&~255;
     for(let j=0;j<len;j++){
        const u=mask&hi, q=(u<<k)|(u>>>(32-k));
-       B[dest++]=B[map+B[source+q]];
+       const pixel=B[source+q];
+       if(!cutout || pixel)B[dest]=B[map+pixel];
+       dest++;
        const sum=(lo>>>0)+dlo;
        hi=hi+dhi+(sum>=4294967296?1:0)|0;
        if(level===8) hi&=mask;
@@ -89,6 +94,10 @@ function blit(addr,a) {
     lit=lit+4*dl|0;n-=len;
  }
  eax=lit;ecx=lo;edx=0;
+ if(cutout){
+    const last=mask&hi;
+    edx=(last<<k)|(last>>>(32-k));
+ }
 }
 
 function f10001ff0(){let pc=268443632,t=0,tmp=0; for(;;)switch(pc){
@@ -13083,6 +13092,14 @@ function direct(target) {
    const display=I[V(ecx+0x128)>>2], texture=I[V(ecx+0x4b0)>>2];
    if(!I[V(ecx+0x144)>>2])return I[V(display+0x58)>>2] && !B[V(display+0x92)] &&
      !B[V(0x100291a4)] && I[V(0x10029238)>>2]===0x10105670 && I[V(0x100291c4)>>2]===0x10101420;
+   // Sprites placed by WALK3D use one original mip level. Handle only
+   // the verified indexed path; other palette and depth modes run in NGI.
+   if((I[V(texture+0x14)>>2]&0x1000000) && !B[V(display+0x92)]) {
+     const flags=I[V(ecx+0x4ac)>>2];
+     return (flags===0x2102 || flags===0x2302) && I[V(texture+12)>>2]===1 &&
+       I[V(display+0x58)>>2] && !B[V(0x100291a4)] && I[V(0x1002926c)>>2]===0x10103310 &&
+       (I[V(ecx+0x140)>>2] || (I[V(ecx+0x1ac)>>2]===3 && I[V(ecx+0x1a0)>>2]<8));
+   }
    if((I[V(texture+0x14)>>2]&0x1000000) && B[V(display+0x92)]===2) {
      // Predict NGI's upper mip level before entering the span loop.
      // Mode 7 is verified only for the first eight indexed fillers.
@@ -13234,7 +13251,9 @@ function process(pc){
  if(pc===0x100074a0||pc===0x10007130) {
    const mode=I[V(ecx+0x1ac)>>2];
    const maskedMode=mode===7 && I[V(0x1002927c)>>2]===0x10104990 && I[V(ecx+0x1a0)>>2]<8;
-   if((mode!==2&&!maskedMode)||B[V(0x100291a4)]||I[V(ecx+0x1a0)>>2]>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
+   const cutoutMode=mode===3 && I[V(0x1002926c)>>2]===0x10103310 &&
+       I[V(ecx+0x1a0)>>2]<8 && ((I[V(ecx+0x4ac)>>2]&~0x200)===0x2102);
+   if((mode!==2&&!maskedMode&&!cutoutMode)||B[V(0x100291a4)]||I[V(ecx+0x1a0)>>2]>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
  }
  hit++;
  esp=cpu.reg_read(30);

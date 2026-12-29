@@ -45,6 +45,12 @@ fn slot_index(s: &str) -> Option<usize> {
     }
 }
 
+pub(super) fn slot_bit(key: &str) -> u16 {
+    key.split_once('/')
+        .and_then(|(dir, _)| slot_index(dir))
+        .map_or(0, |n| 1 << n)
+}
+
 fn inventory(s: &str) -> bool {
     s.strip_prefix("STAR")
         .and_then(|n| n.strip_suffix(".INV"))
@@ -184,6 +190,16 @@ impl Entry {
 }
 
 impl Game {
+    // Called between game steps after IndexedDB has committed or refused
+    // the write. Refresh only slot directories, never the active sector.
+    pub fn replace_saves(&mut self, slots: Files) {
+        self.files.retain(|key, _| slot_bit(key) == 0);
+        self.files.extend(slots);
+        for n in 0..SLOTS {
+            self.saves.created[n] = State::present(&self.files, n);
+        }
+    }
+
     /// Also handles the two directory operations and relative DeleteFileA.
     /// CWD remains private to this game, including the CRT's =C: variable.
     pub(super) fn find_api(&mut self, name: &str, a: [u32; 12]) -> Result<(u32, u32)> {

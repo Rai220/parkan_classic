@@ -55,25 +55,3 @@ export function read(name){
     if(!reading.has(key))reading.set(key,load(key).finally(()=>reading.delete(key)));
     return reading.get(key);
 }
-// IndexedDB is local to this browser profile. Store a complete group of
-// slots in one transaction; a failed write cannot truncate the last one.
-let db;
-function open(){
-    if(!db)db=new Promise((resolve,reject)=>{
-        const r=indexedDB.open('ParkanClassic-Web',1);
-        r.onupgradeneeded=()=>r.result.createObjectStore('saves');
-        r.onsuccess=()=>resolve(r.result);
-        r.onerror=()=>reject(r.error);
-    });
-    return db;
-}
-export async function saves(data){
-    const conn=await open();
-    return new Promise((resolve,reject)=>{
-        const t=conn.transaction('saves',data?'readwrite':'readonly');
-        const store=t.objectStore('saves');
-        const req=data?store.put(data,'campaign'):store.get('campaign');
-        t.oncomplete=()=>resolve(data||req.result||{});
-        t.onabort=t.onerror=()=>reject(t.error);
-    });
-}

@@ -1,3 +1,4 @@
+import {installDoorRetry} from './doors.js';
 import {installFlight} from './flight.js';
 import {drawing} from './drawing.js';
 import {createCapture} from './scene.js';
@@ -43,6 +44,7 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
             const exits=new Uint32Array(mem().buffer,p,n);
             splitGuestBlocks(cpu,exits);
             capture.install();
+            installDoorRetry(cpu);
             installArchiveSort(cpu);
             shortcuts=drawing(cpu);
             installMeshLoaders(cpu,shortcuts);

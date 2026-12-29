@@ -84,9 +84,7 @@ impl Game {
                 } else {
                     ensure!(pos + z as usize <= 64 * 1024 * 1024, "guest file too large");
                     let src = self.read(y, z as usize)?;
-                    if key.contains('/') {
-                        self.save_dirty = true;
-                    }
+                    self.dirty_slots |= saves::slot_bit(&key);
                     let data = self.files.get_mut(&key).unwrap();
                     if data.len() < pos + src.len() {
                         data.resize(pos + src.len(), 0);

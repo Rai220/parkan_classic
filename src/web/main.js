@@ -4,7 +4,8 @@ import {openGame,online,fetchBytes,chunk,track,stageFiles,filmsIndex,useFolder} 
 import {StreamMovies} from './media/stream.js';
 import {Pad} from './pad.js';
 import {ownTitle} from './owner.js';
-import {read,select,decode,names,movies,saves} from './files.js';
+import {read,select,decode,names,movies} from './files.js';
+import {readSlots,saveSlots} from './saves.js';
 import {Movies} from './media/player.js';
 import {GameAudio} from './sound/player.js';
 import {Controls} from './controls.js';
@@ -63,15 +64,20 @@ function post(type,obj={}){worker?.postMessage({type,...obj})}
 function emit(event){post('event',{event})}
 function hot(id,a,b){emit({kind:'action',id,a,b})}
 const look=createLook(main,{
- active:()=>stage==='playing'&&Boolean(flags&2),
- move:(x,y)=>emit({kind:'pointer',relative:true,x,y}),pause,hint
+ // A station terminal has its own cursor. Keep the same browser lock
+ // throughout the visit, including WALK3D's step-back animation.
+ active:()=>stage==='playing'&&Boolean(flags&1),
+ move:(x,y)=>{
+   if(flags&512)emit({kind:'terminal',x,y});
+   else if(flags&2)emit({kind:'pointer',relative:true,x,y});
+ },pause,hint
 });
-function release(){
+function releaseInput(){
  pad.clear();
  for(const key of [...held.keys()])unpress(key);
  for(const id of [...downButtons])button(id,false);
- look.leave();
 }
+function release(){releaseInput();look.leave()}
 function filmLayout(short=false,cockpit=false,expand=false){
  const wide=short&&(!cockpit||expand);
  $('shell').classList.toggle('cinema',wide);
@@ -150,6 +156,7 @@ function stop(){
 }
 function title(){
  stop();renderer?.clear();mode(sourceSet?'title':'source');
+ refreshSlots();
 }
 function ask(text,detail,yes,no){
  release();$('ask').textContent=text;$('warning').textContent=detail;confirm={yes,no};mode('question');
@@ -183,17 +190,44 @@ function resume(){
  mode('playing');sound?.pause(false);post('go');
  if(pendingCD){sound?.handle(pendingCD);pendingCD=null;}
  if(flags&2)look.enter(pad.visible,recapture);
+ else if(flags&512&&recapture)look.restore();
  updateStatus();
 }
 function updateStatus(){
  if(stage!=='playing')return;
- status(flags&8?'ВЫБОР СЛОТА':flags&4?'БОРТОВОЕ МЕНЮ':flags&1?'СКАФАНДР   ·   P  ПАУЗА':'РУБКА   ·   F8  ИДТИ   ·   P  ПАУЗА');
+ status(flags&512?'ТЕРМИНАЛ   ·   BACKSPACE  НАЗАД':flags&8?'ВЫБОР СЛОТА':flags&4?'БОРТОВОЕ МЕНЮ':flags&1?'СКАФАНДР   ·   P  ПАУЗА':'РУБКА   ·   F8  ИДТИ   ·   P  ПАУЗА');
 }
 function updateSlots(data){
+ const previous=hasSlots;
  slots=data;hasSlots=Object.keys(slots).some(path=>path.endsWith('/STARSEC.DBN'));
  loadButton.disabled=!hasSlots;
  loadButton.title=hasSlots?'Загрузить сохранение':'Пока нет сохранений в этом браузере';
- if(stage==='title')menu($('mainmenu'));
+ if(stage==='title'&&previous!==hasSlots)menu($('mainmenu'));
+ if(stage==='paused')pauseLoad.disabled=!(flags&128)||!hasSlots;
+}
+async function refreshSlots(){
+ const token=serial;
+ try{
+   const data=await readSlots();
+   if(token===serial)updateSlots(data);
+ }catch{
+   if(token===serial)hint('Хранилище браузера недоступно. Проверьте настройки сохранений.',5500);
+ }
+}
+async function persist(token,changes){
+ try{
+   const result=await saveSlots(slots,changes);
+   if(token!==serial)return;
+   updateSlots(result.slots);
+   if(result.conflict){
+     hint('Слот '+result.conflict+' изменён в другой вкладке. Игра не сохранена. Выберите другой слот.',9000);
+   }else hint('Игра сохранена');
+ }catch{
+   if(token===serial)hint('Не удалось записать сохранение в браузер',6000);
+ }finally{
+   // On failure the guest also gets back the last known good snapshot.
+   if(token===serial)post('saved',{slots});
+ }
 }
 plate($('mainmenu'),0,()=>start(false));
 const loadButton=plate($('mainmenu'),1,()=>start(true));
@@ -300,15 +334,19 @@ function frame(m){
    if(buffers.length)worker.postMessage({type:'recycle',buffers},buffers);
  }
  submitted=m;
- main.dataset.tick=m.tick;main.dataset.mode=flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
+ main.dataset.tick=m.tick;main.dataset.mode=flags&512?'terminal':flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
  if(!playing)return;
  if(entering&&!(flags&1024)){
     entering=false;$('loading').classList.remove('working');
     mode('playing');updateStatus();sound?.pause(false);
  }
  if((old&15)!==(flags&15)){pad.set(stage==='playing',flags);resize();}
- if((old&2)&&!(flags&2))look.leave();
  if((old&1)!==(flags&1))release();
+ else if((old^flags)&512){
+    releaseInput();
+    look.resetMotion();
+    hint('');
+ }
  if((flags&2)&&!(old&2))look.enter(pad.visible);
  if((flags&1024)&&!m.video){
    release();sound?.pause(true);mode('loading');
@@ -334,7 +372,7 @@ function frame(m){
     return;
  }
  if(m.fps)main.dataset.fps=String(m.fps);
- if((old&12)!==(flags&12) || (old&1)!==(flags&1))updateStatus();
+ if((old^flags)&(1|4|8|512))updateStatus();
 }
 function staged(name,vmReady,filter){
  const token=serial;
@@ -400,7 +438,7 @@ async function start(load){
           case 'ready':ready=true;meter(100,'Готово');afterStart();break;
           case 'frame':frame(m);break;
           case 'save':
-            updateSlots(m.slots);saves(slots).then(()=>hint('Игра сохранена')).catch(()=>hint('Не удалось записать сохранение в браузер',5000));break;
+            persist(token,m.slots);break;
           case 'failure':fail(Error(m.error));error(Error(m.error));break;
           case 'finished':title();break;
         }
@@ -410,7 +448,7 @@ async function start(load){
        if(token===serial)vm.postMessage({type:'init',wasm},[wasm.buffer]);
     };
     signal.addEventListener('abort',()=>fail(signal.reason),{once:true});
-    await Promise.all([display(),prepared,init(),streaming()?staged('boot',prepared):null]);
+    await Promise.all([display(),prepared,init(),refreshSlots(),streaming()?staged('boot',prepared):null]);
     if(token!==serial)return;
     motion();
     let i=0;
@@ -430,7 +468,7 @@ function point(ev){
 function button(id,down){
  if(down===downButtons.has(id))return;
  down?downButtons.add(id):downButtons.delete(id);
- emit({kind:'button',id,down,x:lastMouse[0],y:lastMouse[1]});
+ emit({kind:'button',id,down,x:lastMouse[0],y:lastMouse[1],terminal:!!(flags&512),virtual:look.locked});
 }
 function unpress(code){
  const info=held.get(code);if(!info)return;
@@ -444,7 +482,8 @@ function press(code,repeat){
  let pair=held.get(code);
  if(!pair){
    if(repeat)return;
-   if(flags&12)pair=({Escape:[27,1],Enter:[13,28],NumpadEnter:[13,28],ArrowDown:[40,80],ArrowUp:[38,72],Tab:[9,15]})[code];
+   if((flags&512)&&code==='Backspace')pair=[27,1];
+   else if(flags&12)pair=({Escape:[27,1],Enter:[13,28],NumpadEnter:[13,28],ArrowDown:[40,80],ArrowUp:[38,72],Tab:[9,15]})[code];
    else pair=controls.lookup(code,Boolean(flags&1));
    if(!pair)return;
    held.set(code,pair);
@@ -500,10 +539,10 @@ document.addEventListener('keyup',e=>{if(held.has(e.code)){e.preventDefault();un
 main.addEventListener('pointerdown',e=>{
  if(stage!=='playing')return;
  main.focus({preventScroll:true});
- lastMouse=point(e);
+ if(!look.locked)lastMouse=point(e);
  // Avoid cancelling the compatibility mousemove stream while firing.
  if((flags&2)&&look.begin(e)){e.preventDefault();initAudio();return;}
- if(!(flags&2))e.preventDefault();
+ if(!(flags&2)&&!look.locked)e.preventDefault();
  initAudio();
  if(e.button===0||e.button===2)button(e.button===0?1:2,true);
 });
@@ -512,7 +551,7 @@ document.addEventListener('pointerup',e=>{
  if(e.button===0||e.button===2)button(e.button===0?1:2,false);
 });
 main.addEventListener('pointermove',e=>{
- if(stage!=='playing'||(flags&2))return;
+ if(stage!=='playing'||(flags&2)||look.locked)return;
  lastMouse=point(e);
  emit({kind:'pointer',relative:false,x:lastMouse[0],y:lastMouse[1]});
 });
@@ -523,7 +562,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',stop);
 document.addEventListener('pointerdown',()=>{if(context?.state==='suspended')context.resume().catch(()=>{});},{capture:true});
-updateSlots({});saves().then(updateSlots).catch(()=>hint('Хранение сохранений доступно в обычном окне браузера',5500));
+updateSlots({});refreshSlots();
+window.addEventListener('focus',()=>{if(stage==='title')refreshSlots()});
 if(__PAGES__){
  mode('loading');meter(10,'PARKAN','Подготовка главного меню');
  addEventListener('hashchange',()=>location.reload());

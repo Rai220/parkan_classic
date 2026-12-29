@@ -8,9 +8,10 @@ export function createLook(canvas,{active,move,pause,hint}){
     const id=drag?.id;drag=null;
     if(id!=null && canvas.hasPointerCapture?.(id))canvas.releasePointerCapture(id);
  }
+ function resetMotion(){fx=fy=0;stopDrag();canvas.style.cursor=''}
  function leave(){
     wanted=false;request=null;locked=false;
-    fx=fy=0;stopDrag();canvas.style.cursor='';
+    resetMotion();
     if(owns())document.exitPointerLock();
  }
  function fallback(){
@@ -84,5 +85,5 @@ export function createLook(canvas,{active,move,pause,hint}){
  document.addEventListener('pointerup',end);
  document.addEventListener('pointercancel',end);
  canvas.addEventListener('lostpointercapture',end);
- return {enter,begin,leave,get locked(){return locked||owns()}};
+ return {enter,begin,leave,resetMotion,restore:capture,get locked(){return locked||owns()}};
 }

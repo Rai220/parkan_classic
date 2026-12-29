@@ -49,11 +49,22 @@ pub extern "C" fn add_file(name: usize) -> u32 {
         let mut bytes = data;
         bytes.copy_within(name.., 0);
         bytes.truncate(bytes.len() - name);
-        if let Some(g) = &mut s.game {
+        // After boot, stage the next save list separately from live assets.
+        if let Some(g) = &mut s.game
+            && !key.contains(".SAV/")
+        {
             g.supply(key, bytes)?;
         } else {
             s.files.insert(key, bytes);
         }
+        Ok(0)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn replace_saves() -> u32 {
+    run(|s| {
+        let g = s.game.as_mut().context("No game")?;
+        g.replace_saves(std::mem::take(&mut s.files));
         Ok(0)
     })
 }

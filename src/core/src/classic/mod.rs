@@ -19,7 +19,7 @@ const EXE: u32 = 0x400000;
 const NGI: u32 = 0x10000000;
 pub struct Game {
     saves: saves::State,
-    save_dirty: bool,
+    dirty_slots: u16,
     effects: effects::Effects,
     dialog: Option<String>,
     interactive_dialogs: bool,
@@ -64,7 +64,7 @@ impl Game {
         let cpu = Cpu;
         let mut g = Self {
             saves: Default::default(),
-            save_dirty: false,
+            dirty_slots: 0,
             effects: Default::default(),
             dialog: None,
             interactive_dialogs: true,
@@ -552,16 +552,18 @@ impl Game {
 
 impl Game {
     pub fn sync_web(&mut self) {
-        if self.pending.is_some() || !self.save_dirty {
+        if self.pending.is_some() || self.dirty_slots == 0 {
             return;
         }
+        // Send the whole touched slot (including all remaining inventories).
+        // Other slots may have changed in another tab since boot.
         for (k, v) in &self.files {
-            if k.contains(".SAV/") {
+            if saves::slot_bit(k) & self.dirty_slots != 0 {
                 unsafe { crate::put_slot(k.as_ptr(), k.len(), v.as_ptr(), v.len()) }
             }
         }
         crate::send(4, "");
-        self.save_dirty = false;
+        self.dirty_slots = 0;
     }
     pub fn state(&mut self) -> Result<u32> {
         let walker = self.get(0x44a7e8)? == 0;
