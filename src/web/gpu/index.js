@@ -34,6 +34,10 @@ class Renderer {
     this.weight=0;
     this.slow=0;
     this.fast=0;
+    this.quiet=4800;
+    this.raised=now();
+    this.before=null;
+    this.cadence=0;
     this.measure=0;
     this.next=0;
     this.interval=40;
@@ -41,20 +45,24 @@ class Renderer {
     this.epoch=0;
     this.tier=this.backend?.software?0:weak()?1:3;
   }
-  async init(){
+  async connect(canvas,gl=false){
     const force=new URLSearchParams(location.search).get('renderer');
     const loss=message=>this.fallback(message);
-    if(force!=='webgl' && force!=='canvas' && navigator.gpu){
+    if(!gl && force!=='webgl' && force!=='canvas' && navigator.gpu){
       try {
-        this.backend=await webgpu(this.canvas,loss,force==='webgpu');
+        return await webgpu(canvas,loss,force==='webgpu');
       }catch(e){
         if(force==='webgpu')console.warn('WebGPU:',e.message);
       }
     }
-    if(!this.backend && force!=='canvas'){
-      try{this.backend=new GLView(this.canvas,loss)}
+    if(force!=='canvas'){
+      try{return new GLView(canvas,loss)}
       catch(e){if(force==='webgl')console.warn('WebGL2:',e.message)}
     }
+  }
+  async init(){
+    this.backend=await this.connect(this.canvas);
+    this.connected=now();
     if(!this.backend)this.fallback();
     this.reset();
     this.size(now());
@@ -71,18 +79,37 @@ class Renderer {
     // A canvas cannot change context type after device loss. Keep the
     // original event target intact and mirror the display immediately
     // below it. The parent continues to own focus and pointer lock.
-    if(!surface.getContext('2d',{alpha:false})){
-      this.previousOpacity=surface.style.opacity;
-      surface.style.opacity='0';
-      this.spare=surface.cloneNode(false);
-      this.spare.removeAttribute('id');
-      this.spare.removeAttribute('tabindex');
-      this.spare.style.opacity='1';
-      this.spare.style.pointerEvents='none';
-      surface.before(this.spare);
-      surface=this.spare;
-    }
-    this.backend=new CanvasView(surface);
+    if(!surface.getContext('2d',{alpha:false}))surface=this.mirror();
+    this.start(new CanvasView(surface));
+    if(reason)this.restore();
+  }
+  mirror(canvas=this.canvas.cloneNode(false)){
+    this.previousOpacity??=this.canvas.style.opacity;
+    this.canvas.style.opacity='0';
+    canvas.removeAttribute('id');
+    canvas.removeAttribute('tabindex');
+    canvas.style.opacity='1';
+    canvas.style.pointerEvents='none';
+    this.spare?.remove();
+    this.canvas.before(canvas);
+    return this.spare=canvas;
+  }
+  // Phones and sleeping laptops drop GPU contexts of a hidden tab. Canvas2D
+  // only covers the gap. Repeated quick losses mean a broken driver.
+  async restore(){
+    this.losses=now()-this.connected<60000?(this.losses||0)+1:1;
+    if(this.losses>3)return;
+    while(document.hidden)await new Promise(done=>document.addEventListener('visibilitychange',done,{once:true}));
+    const cover=this.backend,canvas=this.canvas.cloneNode(false);
+    const backend=await this.connect(canvas,this.losses>1);
+    if(!backend)return;
+    if(this.stopped || this.backend!==cover || backend.gl?.isContextLost()){backend.destroy();return;}
+    this.mirror(canvas);
+    this.connected=now();
+    this.start(backend);
+  }
+  start(backend){
+    this.backend=backend;
     this.reset();
     this.size(now());
     this.report(0);
@@ -117,6 +144,9 @@ class Renderer {
       this.scale=scale;
       this.backend.resize?.(scale);
     }
+    // The page stretches a picture smaller than the screen area. By nearest
+    // pixel that doubles some rows and columns. Classic 1:1 pixels stay sharp.
+    this.backend.canvas.style.imageRendering=scale>1 && scale<this.pixelRatio*.99?'auto':'';
   }
   adaptToWorker({workMs,flags}){
     // A fast compositor can hide a slow game thread. Only reduce presentation
@@ -137,17 +167,33 @@ class Renderer {
   adapt(time){
     // Use consecutive rAF durations while moving. A 25 Hz guest tick
     // or a paused window is not a measurement of GPU throughput.
-    const dt=time-this.lastRaf;
+    let dt=time-this.lastRaf;
     this.lastRaf=time;
-    if(this.mode!=='auto'||!this.motion||dt<=0||dt>110)return;
+    if(this.mode!=='auto'||!this.motion||dt<=0||dt>1000)return;
+    dt=Math.min(dt,110);
     this.weight=this.weight?this.weight*.88+dt*.12:dt;
-    this.slow=this.weight>21?this.slow+dt:Math.max(0,this.slow-dt);
-    this.fast=this.weight<18?this.fast+dt:0;
-    if(this.slow>410 && this.tier>0){
-      this.tier--;
+    // Battery saving modes cap a page at 30 Hz and some screens refresh at
+    // 30-50 Hz. Judge the GPU against the cadence it can really be given.
+    if(this.weight<this.cadence*.8)this.cadence=0;
+    this.slow=this.weight>Math.max(21,this.cadence*1.25)?this.slow+dt:Math.max(0,this.slow-dt);
+    this.fast=this.weight<Math.max(18,this.cadence*1.08)?this.fast+dt:0;
+    if(this.fast>1500)this.before=null;
+    if(this.slow>410){
+      this.before??={tier:this.tier,weight:this.weight};
+      if(this.tier>0){
+        // The last step up was too much. Wait longer before the next one.
+        if(time-this.raised<4800)this.quiet=Math.min(this.quiet*4,300000);
+        this.tier--;
+      }else if(this.weight<50 && this.weight>this.before.weight*.85){
+        // Even the smallest picture came no faster. The GPU is not the limit.
+        this.cadence=this.weight;
+        this.tier=this.before.tier;
+        this.before=null;
+      }
       this.slow=this.fast=this.weight=0;
-    }else if(this.fast>4800 && this.tier<3 && !this.backend.software && !weak()){
+    }else if(this.fast>this.quiet && this.tier<3 && !this.backend.software && !weak()){
       this.tier++;
+      this.raised=time;
       this.slow=this.fast=this.weight=0;
     }
   }
@@ -200,7 +246,9 @@ class Renderer {
     if(this.motion && time+.7<this.next){this.request();return;}
     const low=this.mode==='low'||this.mode==='auto' && this.tier===0;
     const delay=periodFor(low?'low':this.busy?'60':this.mode);
-    this.next=this.next && Math.abs(time-this.next)<delay*.6?this.next+delay:time+delay;
+    // At full rate show every refresh of 90-165 Hz screens and every second
+    // one at 240 Hz. Counting in 8.3 ms steps would halve a 144 Hz display.
+    this.next=delay<9?time+5.4:this.next && Math.abs(time-this.next)<delay*.6?this.next+delay:time+delay;
     const t=this.motion ? Math.max(0,Math.min(1,(time-this.epoch)/this.interval)) : 1;
     const detail=this.mode==='classic'?0:low||this.busy?1:2;
     try{
@@ -218,7 +266,11 @@ class Renderer {
       this.fpsStart=time;this.nFrames=0;
     }
     if(t<1)this.request();
-    else this.motion=null;
+    else{
+      // Waiting for the next game frame is not a slow display frame.
+      this.motion=null;
+      this.lastRaf=0;
+    }
   }
   clear(){
     if(this.stopped)return;

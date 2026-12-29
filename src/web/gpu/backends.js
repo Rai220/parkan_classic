@@ -133,7 +133,7 @@ export class GLView extends Textures {
     if(!gl)throw Error('WebGL2 unavailable');
     const name=gl.getParameter(gl.RENDERER);
     const info=/^WebKit WebGL/.test(name) && gl.getExtension('WEBGL_debug_renderer_info');
-    this.software=/swiftshader|llvmpipe|software|softpipe/i.test(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):name);
+    this.software=/swiftshader|llvmpipe|software|softpipe|basic render/i.test(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):name);
     this.program=gl.createProgram();
     for(const [type,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
       const shader=gl.createShader(type);

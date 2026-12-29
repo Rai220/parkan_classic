@@ -106,11 +106,23 @@ function input(){
         queue.shift();perform(e);
     }
 }
+// Browsers stretch repeated timers to at least 4 ms. A device that needs the
+// whole 40 ms for a step would lose that time every step, so post instead.
+const wake=new MessageChannel();
+let turn=0;
+wake.port1.onmessage=e=>{if(e.data===turn)step();};
+function schedule(){
+    // Only the latest request counts. A finished save can also call step().
+    clearTimeout(scheduled);turn++;
+    const wait=next-performance.now();
+    if(wait>=4)scheduled=setTimeout(step,wait);
+    else wake.port2.postMessage(turn);
+}
 function step(){
     if(!running||saving)return;
     try{
         const now=performance.now();
-        if(next>now+1){scheduled=setTimeout(step,next-now);return;}
+        if(next>now+1){schedule();return;}
         // An archive miss suspended this same guest call. Finish it before
         // applying new input or advancing the simulation clock.
         if(!waiting)input();
@@ -126,12 +138,12 @@ function step(){
         update(now);
         next+=40;
         if(performance.now()-next>80)next=performance.now();
-        if(running&&!saving)scheduled=setTimeout(step,Math.max(0,next-performance.now()));
+        if(running&&!saving)schedule();
     }catch(e){crash(e);}
 }
 function resume(){
     if(running)return;
-    call('action',10,0,0);running=true;next=performance.now();lastTime=next;samples=0;step();
+    call('action',10,0,0);running=true;turn++;next=performance.now();lastTime=next;samples=0;step();
 }
 onmessage=async({data:m})=>{
     try{

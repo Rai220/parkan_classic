@@ -28,8 +28,9 @@ function round(v) {
 }
 // NGI32BL indexed texture spans, perspective correction every four pixels.
 // Mode 7 uses the current pixel as the low byte of the palette lookup.
-function masked(addr,a) {
- const level=addr===0x10105590?8:(addr-0x10104990)/240;
+// Mode 4 (rocket smoke) does so for every texel, without the two exceptions.
+function masked(addr,a,blend) {
+ const level=addr===(blend?0x10105410:0x10105590)?8:blend?(addr-0x10103b90)/208:(addr-0x10104990)/240;
  if(level<0||level>8||level%1)throw Error('unknown BL'+addr.toString(16));
  const p=V(a)>>2;
  let hi=I[p],lo=I[p+1]>>>0;
@@ -46,7 +47,7 @@ function masked(addr,a) {
     for(let j=0;j<len;j++){
        const u=mask&hi, q=(u<<k)|(u>>>(32-k));
        const color=B[source+q];
-       if(color)B[dest]=color>32 ? color : B[fade+(color<<8)+B[dest]];
+       if(blend||color)B[dest]=!blend&&color>32 ? color : B[fade+(color<<8)+B[dest]];
        dest++;
        const sum=(lo>>>0)+dlo;
        hi=hi+dhi+(sum>=4294967296?1:0)|0;
@@ -61,11 +62,12 @@ function masked(addr,a) {
 }
 
 function blit(addr,a) {
- if(addr>=0x10104990&&addr!==0x10105250)return masked(addr,a);
  // NGI32BL mode 3 shares mode 2's lit perspective span arithmetic.
  // Palette index zero leaves the existing destination pixel untouched.
- const cutout=addr>=0x10103310 && addr<=0x10103a80;
- const level=cutout?(addr-0x10103310)/272:addr===0x10105250?8:(addr-0x10102c10)/224;
+ const cutout=addr===0x10105320 || addr>=0x10103310 && addr<=0x10103a80;
+ const blend=addr===0x10105410 || addr>=0x10103b90 && addr<=0x10104140;
+ if(blend || addr>=0x10104990&&addr!==0x10105250&&!cutout)return masked(addr,a,blend);
+ const level=addr===0x10105250||addr===0x10105320?8:cutout?(addr-0x10103310)/272:(addr-0x10102c10)/224;
  if(level<0||level>8||level%1)throw Error('unknown BL'+addr.toString(16));
  const p=V(a)>>2;
  let hi=I[p],lo=I[p+1]>>>0;
@@ -13249,11 +13251,11 @@ function process(pc){
    }
  }
  if(pc===0x100074a0||pc===0x10007130) {
-   const mode=I[V(ecx+0x1ac)>>2];
-   const maskedMode=mode===7 && I[V(0x1002927c)>>2]===0x10104990 && I[V(ecx+0x1a0)>>2]<8;
-   const cutoutMode=mode===3 && I[V(0x1002926c)>>2]===0x10103310 &&
-       I[V(ecx+0x1a0)>>2]<8 && ((I[V(ecx+0x4ac)>>2]&~0x200)===0x2102);
-   if((mode!==2&&!maskedMode&&!cutoutMode)||B[V(0x100291a4)]||I[V(ecx+0x1a0)>>2]>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
+   const mode=I[V(ecx+0x1ac)>>2],level=I[V(ecx+0x1a0)>>2],fill=I[V(0x10029260+4*mode)>>2];
+   // Modes 6 and 7 share their fillers.
+   const known=mode===2 || mode===3&&fill===0x10103310 || level<8 &&
+       (mode===4&&fill===0x10103b90 || (mode===6||mode===7)&&fill===0x10104990);
+   if(!known||B[V(0x100291a4)]||level>8||I[V(0x10029268)>>2]!==0x10102c10){skipped++;return aliases.get(pc);}
  }
  hit++;
  esp=cpu.reg_read(30);
