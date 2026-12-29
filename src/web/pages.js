@@ -1,11 +1,11 @@
-// The URL fragment stays client-side. Neither the repository nor browser
-// storage contains the preview key. Paths are relative to the Pages project.
+// Published assets are staged separately from the encrypted source archive.
+// A local checkout can still run with a selected folder or a preview link.
 import manifest from './manifest.json';
 const data=__INVENTORY__;
 export const filmsIndex=data.films;
-let key;
-export const online=()=>!!key;
-export function useFolder(){key=null}
+let key, published=false;
+export const online=()=>published||!!key;
+export function useFolder(){published=false;key=null}
 export async function fetchBytes(url,signal){
  for(let n=0;n<3;n++){
     const controller=new AbortController();
@@ -27,18 +27,30 @@ export async function fetchBytes(url,signal){
  }
 }
 export async function chunk(id,signal){
- if(!key||!id)throw Error('Фрагмент недоступен');
+ if(!online()||!id)throw Error('Фрагмент недоступен');
+ if(published)return fetchBytes('./play/'+id+'.bin',signal);
  const src=await fetchBytes('./data/'+id+'.bin',signal);
  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:src.subarray(0,12)},key,src.subarray(12));
  return new Uint8Array(raw);
 }
-export async function preview(){
- const code=new URLSearchParams(location.hash.slice(1)).get('preview');
- if(!code)return false;
- if(!globalThis.crypto?.subtle)throw Error('Для запуска откройте ссылку по HTTPS.');
+export async function openGame(){
+ const params=new URLSearchParams(location.search);
+ if(params.has('local'))return false;
+ published=!!document.querySelector('meta[name="parkan-public"]');
  try{
-   const bytes=Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
-   key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+   if(published){
+      // Retire the old fragment locally, without forwarding it in a request.
+      if(new URLSearchParams(location.hash.slice(1)).has('preview')){
+         params.delete('v');
+         history.replaceState(null,'',location.pathname+(params.size?'?'+params:''));
+      }
+   }else{
+      const code=new URLSearchParams(location.hash.slice(1)).get('preview');
+      if(!code)return false;
+      if(!globalThis.crypto?.subtle)throw Error('Для запуска откройте ссылку по HTTPS.');
+      const bytes=Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+      key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+   }
    const art=await Promise.all(['title','switches'].map(name=>chunk(data.art[name])));
    for(const [i,name] of ['title','switches'].entries()){
       const url=URL.createObjectURL(new Blob([art[i]],{type:'image/png'}));
@@ -46,7 +58,7 @@ export async function preview(){
    }
    return true;
  }catch(e){
-   key=null;
+   useFolder();
    if(e.name==='Error')throw e;
    throw Error('Не удалось открыть предварительную версию. Проверьте, что ссылка скопирована целиком.');
  }

@@ -1,6 +1,6 @@
 import {createLook} from './look.js';
 import {createRenderer} from './gpu/index.js';
-import {preview,online,fetchBytes,chunk,track,stageFiles,filmsIndex,useFolder} from './pages.js';
+import {openGame,online,fetchBytes,chunk,track,stageFiles,filmsIndex,useFolder} from './pages.js';
 import {StreamMovies} from './media/stream.js';
 import {Pad} from './pad.js';
 import {ownTitle} from './owner.js';
@@ -523,7 +523,7 @@ updateSlots({});saves().then(updateSlots).catch(()=>hint('Хранение со�
 if(__PAGES__){
  mode('loading');meter(10,'PARKAN','Подготовка главного меню');
  addEventListener('hashchange',()=>location.reload());
- preview().then(ok=>{sourceSet=ok;mode(ok?'title':'source')}).catch(err=>{
+ openGame().then(ok=>{sourceSet=ok;mode(ok?'title':'source')}).catch(err=>{
     $('sourceError').textContent=err.message;mode('source');
  });
 }else mode(picker?'source':'title');

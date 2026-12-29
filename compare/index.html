@@ -108,7 +108,7 @@ async function openClip(){
  if(!res.ok)throw Error('unavailable');
  const bytes=new Uint8Array(await res.arrayBuffer());
  const movie=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12));
- el('game').href='../?v=69dea8de8a92'+location.hash;
+
  v.muted=true;
  v.src=sourceURL=URL.createObjectURL(new Blob([movie],{type:'video/mp4'}))
 }

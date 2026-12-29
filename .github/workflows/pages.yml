@@ -1,0 +1,37 @@
+name: Publish Parkan Classic
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: parkan-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Rai220/parkan_classic' && github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare public files
+        env:
+          PARKAN_BUILD_KEY: ${{ secrets.PARKAN_BUILD_KEY }}
+        run: node scripts/publish.mjs
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+          retention-days: 1
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
