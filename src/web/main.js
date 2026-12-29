@@ -11,6 +11,8 @@ import {Controls} from './controls.js';
 const $=id=>document.getElementById(id);
 const main=$('view'),quality=$('quality');
 let submitted=null,renderer,screenReady,session,walking,interiorReady=false,pendingCD,filmError='',entering=false;
+let allMaps=false;
+const loadedGroups=new Set();
 let picker=__PICKER__||__PAGES__,sourceSet=!picker;
 const streaming=()=>__PAGES__&&online();
 try{const saved=localStorage.getItem('Parkan.quality');if([...quality.options].some(o=>o.value===saved))quality.value=saved;}catch{}
@@ -142,7 +144,7 @@ function error(err){
 }
 function stop(){
  serial++;release();clearInterval(progressTimer);$('loading').classList.remove('working');
- session?.abort();session=null;pendingCD=null;walking=null;interiorReady=entering=false;
+ session?.abort();session=null;pendingCD=null;walking=null;allMaps=interiorReady=entering=false;loadedGroups.clear();
  worker?.terminate();worker=null;submitted=null; sound?.dispose();sound=null; player?.stop();
  flags=0;ready=playing=false; main.dataset.tick='0'; main.dataset.mode='idle';
 }
@@ -310,9 +312,15 @@ function frame(m){
    if(!streaming()||interiorReady){error(Error('Не удалось открыть данные вылазки'));return;}
    interior().then(()=>{if(token===serial)enterInterior()});return;
  }
+ // The classic bridge control has accepted the cabin command. Its
+ // animation and subsequent film can hide most of the first download.
+ if(streaming()&&(flags&256)&&!walking)interior();
  if(m.video){
     films([m.video],'game');
-    if(streaming()&&((flags&1)||/OUTDOOR|LAND[0-9]/i.test(m.video)))interior();
+    if(streaming()){
+       if(/(?:DOCK|CARGO|CRUISER|RSTATION|WANDERER|LAND[0-9]+)/i.test(m.video))interior(true);
+       else if((flags&1)||/OUTDOOR/i.test(m.video))interior();
+    }
     return;
  }
  if(m.dialog){
@@ -324,22 +332,38 @@ function frame(m){
  if(m.fps)main.dataset.fps=String(m.fps);
  if((old&12)!==(flags&12) || (old&1)!==(flags&1))updateStatus();
 }
-function staged(name,vmReady){
+function staged(name,vmReady,filter){
  const token=serial;
  return stageFiles(name,worker,session.signal,(n,total)=>{
     if(token!==serial)return;
     const mb=n=>(n/1e6).toFixed(1).replace('.',',');
     meter(n/total*(name==='boot'?60:100),name==='boot'?'Загрузка рубки':'Подготовка к вылазке',mb(n)+' / '+mb(total)+' МБ');
- },vmReady);
+ },vmReady,filter);
 }
-function interior(){
- if(!walking){
-   const token=serial;
-   meter(0,'Подготовка к вылазке','Загрузка снаряжения');
-   walking=staged('walk').then(()=>{if(token===serial){interiorReady=true;meter(100,'Распаковка сектора');}})
-      .catch(e=>{if(token===serial)error(e)});
- }
+function interior(full=false){
+ if(walking&&(!full||allMaps))return walking;
+ const token=serial,prior=walking;
+ allMaps=full;
+ interiorReady=false;
+ meter(0,'Подготовка к вылазке','Загрузка снаряжения');
+ walking=(async()=>{
+   if(prior)await prior;
+   if(token!==serial)return;
+   await staged(full?'walk':'cabin',null,key=>!loadedGroups.has(key));
+   if(token!==serial)return;
+   if(full===allMaps){interiorReady=true;meter(100,'Подготовка локации');}
+ })().catch(e=>{if(token===serial)error(e)});
  return walking;
+}
+async function supplyLibrary(name){
+ const token=serial;
+ try{
+    if(!streaming()||loadedGroups.has(name))throw Error('Не удалось подключить архив '+name);
+    release();sound?.pause(true);mode('loading');
+    meter(0,'Загрузка локации',name);
+    await staged('walk',null,key=>key===name);
+    if(token===serial)enterInterior();
+ }catch(e){if(token===serial)error(e)}
 }
 async function start(load){
  stop();initAudio();const token=serial;
@@ -357,6 +381,10 @@ async function start(load){
         if(serial!==token)return;
         switch(m.type){
           case 'vm':done();break;
+          case 'added':
+            if(!m.name.endsWith('.PART'))loadedGroups.add(m.name);
+            break;
+          case 'library':supplyLibrary(m.name);break;
           case 'audio':
             if(m.op==='cd'&&!playing&&streaming())pendingCD=m;
             else sound?.handle(m);

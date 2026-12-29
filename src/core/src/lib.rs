@@ -104,12 +104,15 @@ pub extern "C" fn pixels(cursor: u32) -> u32 {
     run(|s| {
         let g = s.game.as_ref().context("No game")?;
         if cursor == 0 {
+            // Reference capture uses the classic framebuffer without a cursor.
+            for (out, pixel) in s.rgba.iter_mut().zip(&g.pixels) {
+                *out = pixel.swap_bytes() >> 8;
+            }
+        } else if !g.has_cursor()? {
             return Ok(g.pixels.as_ptr() as u32);
-        }
-        s.rgba.copy_from_slice(&g.pixels);
-        g.draw_cursor(&mut s.rgba)?;
-        for c in &mut s.rgba {
-            *c = (*c).swap_bytes() >> 8 | 0xff00_0000;
+        } else {
+            s.rgba.copy_from_slice(&g.pixels);
+            g.draw_cursor(&mut s.rgba)?;
         }
         Ok(s.rgba.as_ptr() as u32)
     })

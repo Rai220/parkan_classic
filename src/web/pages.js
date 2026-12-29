@@ -52,8 +52,10 @@ export async function preview(){
  }
 }
 export const track=(name,signal)=>chunk(data.audio[name.toUpperCase()],signal);
-export async function stageFiles(stage,vm,signal,progress,vmReady){
- const groups=data[stage], total=groups.reduce((sum,g)=>sum+g.size,0);
+export async function stageFiles(stage,vm,signal,progress,vmReady,filter=()=>true){
+ const groups=data[stage].filter(g=>filter(g.names[0]));
+ if(!groups.length)return;
+ const total=groups.reduce((sum,g)=>sum+g.size,0);
  let done=0;
  // Keep at most one compressed archive and its result per decoding lane.
  // A bounded pool multiplexes downloads without starving the current movie.
@@ -75,6 +77,12 @@ export async function stageFiles(stage,vm,signal,progress,vmReady){
       // Decompression and worker initialization can overlap. Only the
       // transfer into the emulated filesystem needs a ready worker.
       if(vmReady)await vmReady;
+      if(g.partial){
+         signal.throwIfAborted();
+         const name=g.names[0]+'.PART';
+         vm.postMessage({type:'file',name,bytes:raw},[raw.buffer]);
+         continue;
+      }
       let p=0;
       for(const name of g.names){
          signal.throwIfAborted();

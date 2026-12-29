@@ -6,6 +6,7 @@ use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     path::Path,
 };
+mod archive;
 mod cursor;
 mod effects;
 mod files;
@@ -25,6 +26,9 @@ pub struct Game {
     pub(crate) cabin_click: Option<u8>,
     pending: Option<u32>,
     need_files: bool,
+    awaiting_library: bool,
+    loader_entries: HashMap<u32, u32>,
+    archives: HashMap<String, archive::Archive>,
     pause_call: bool,
     live: bool,
     pub music: music::Music,
@@ -44,6 +48,7 @@ pub struct Game {
     next: u32,
     files: HashMap<String, Vec<u8>>,
     pub pixels: Vec<u32>,
+    indices: Vec<u8>,
     pub clock: u32,
     pub quit: bool,
     trace: bool,
@@ -54,11 +59,6 @@ pub struct Game {
 impl Game {
     fn interior(key: &str) -> bool {
         include_str!("interior.txt").lines().any(|name| name == key)
-    }
-    pub fn supply(&mut self, key: String, bytes: Vec<u8>) -> Result<()> {
-        ensure!(Self::interior(&key) && !bytes.is_empty(), "invalid late asset");
-        self.files.entry(key).or_insert(bytes);
-        Ok(())
     }
     pub fn new(files: HashMap<String, Vec<u8>>, seed: u32) -> Result<Self> {
         let cpu = Cpu;
@@ -71,6 +71,9 @@ impl Game {
             cabin_click: None,
             pending: None,
             need_files: false,
+            awaiting_library: false,
+            loader_entries: Default::default(),
+            archives: Default::default(),
             pause_call: false,
             live: false,
             music: music::Music::new(Path::new("")),
@@ -89,7 +92,8 @@ impl Game {
             handles: Default::default(),
             next: 0x3000,
             files,
-            pixels: vec![0; 640 * 480],
+            pixels: vec![0xff00_0000; 640 * 480],
+            indices: vec![0; 640 * 480],
             clock: seed,
             quit: false,
             trace: std::env::var_os("PARKAN_TRACE").is_some(),
@@ -203,6 +207,7 @@ impl Game {
             self.services.insert(0x4380b0, "game_rand".to_owned());
         }
         // The two NGI fixed-shade stores are handled by the CPU bridge.
+        self.install_archive_checks()?;
         let mut exits = vec![RETURN];
         exits.extend(self.services.keys().copied());
         self.cpu.set_exits(&exits);
@@ -233,10 +238,21 @@ impl Game {
         Ok(encoding_rs::WINDOWS_1251.decode(&bytes[..n]).0.into_owned())
     }
     fn alloc(&mut self, n: u32) -> Result<u32> {
+        self.allocate(n, true)
+    }
+    fn allocate(&mut self, n: u32, clear: bool) -> Result<u32> {
         ensure!(n < 0x8000000, "allocation {n}");
         let n = (n.max(1) + 15) & !15;
         let p = if let Some(p) = self.free.get_mut(&n).and_then(|v| v.pop()) {
-            self.write(p, &vec![0; n as usize])?;
+            if clear {
+                static ZERO: [u8; 4096] = [0; 4096];
+                let mut left = n;
+                while left > 0 {
+                    let k = left.min(ZERO.len() as u32);
+                    self.write(p + n - left, &ZERO[..k as usize])?;
+                    left -= k;
+                }
+            }
             p
         } else {
             let p = self.heap;
@@ -280,6 +296,16 @@ impl Game {
             }
             if at == RETURN || at == 0x4225f0 {
                 return Ok(self.cpu.reg_read(R::EAX)? as u32);
+            }
+            if let Some(&entry) = self.loader_entries.get(&at) {
+                if self.live && !self.archives.is_empty() {
+                    if let Some(key) = self.missing_library(self.get(sp + 4)?, self.get(sp + 8)?)? {
+                        self.wait_for_library(at, &key);
+                        return Ok(0);
+                    }
+                }
+                pc = entry;
+                continue;
             }
             let name = self.services[&at].clone();
             let mut a = [0u32; 12];
@@ -328,6 +354,21 @@ impl Game {
                     if !self.files.contains_key(&key) && Self::interior(&key) {
                         self.pending = Some(at);
                         self.need_files = true;
+                        return Ok(0);
+                    }
+                }
+            }
+            // Only NGI full-file views may be partial. A direct file access
+            // needs every byte and resumes at the exact same service call.
+            if !self.archives.is_empty()
+                && (matches!(
+                    name.as_str(),
+                    "ReadFile" | "WriteFile" | "SetFilePointer" | "SetEndOfFile"
+                ) || name == "MapViewOfFile" && (a[2] != 0 || a[3] != 0 || a[4] != 0))
+            {
+                if let Some((file, _)) = self.handles.get(&a[0]) {
+                    if self.archives.contains_key(file) {
+                        self.wait_for_library(at, &file.clone());
                         return Ok(0);
                     }
                 }
@@ -410,6 +451,15 @@ impl Game {
         Ok(())
     }
     pub fn tick(&mut self) -> Result<()> {
+        if self.awaiting_library {
+            self.awaiting_library = false;
+            let pc = self.pending.take().context("no pending resource")?;
+            self.resume(pc)?;
+            if self.pending.is_none() && self.get(0x44a7e8)? == 1 {
+                self.retire_lighting()?;
+            }
+            return Ok(());
+        }
         self.need_files = false;
         self.clock = self.clock.wrapping_add(40);
         self.music.tick();

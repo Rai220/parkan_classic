@@ -509,14 +509,24 @@ impl Game {
         let h = self.get(s + 0x80)? as usize;
         let ptr = self.get(s + 0x4c)?;
         ensure!(x + w <= 640 && y + h <= 480, "window {x} {y} {w} {h}");
-        let pixels = self.read(ptr, w * h)?;
-        let colors = self.read(NGI + 0x293bc, 1024)?;
-
-        for j in 0..h {
-            for i in 0..w {
-                let k = pixels[j * w + i] as usize * 4;
-                self.pixels[(y + j) * 640 + x + i] =
-                    u32::from_be_bytes([0, colors[k], colors[k + 1], colors[k + 2]]);
+        // Keep the display buffer in browser byte order. Convert the palette
+        // once per flush, not the entire screen once per submitted frame.
+        let mut palette = [0u32; 256];
+        self.cpu.mem_read(
+            (NGI + 0x293bc) as u64,
+            bytemuck::cast_slice_mut(&mut palette),
+        )?;
+        for color in &mut palette {
+            *color |= 0xff00_0000;
+        }
+        let source = &mut self.indices[..w * h];
+        self.cpu.mem_read(ptr as u64, source)?;
+        if w > 0 {
+            for (j, row) in source.chunks_exact(w).enumerate() {
+                let first = (y + j) * 640 + x;
+                for (dst, &index) in self.pixels[first..first + w].iter_mut().zip(row) {
+                    *dst = palette[index as usize];
+                }
             }
         }
         Ok(())

@@ -5,7 +5,7 @@ import {engine} from './engine.js';
 import {audioImports} from './sound/worker.js';
 
 let game, smooth=false, running=false, clock=0, tick=0, pendingVideo='', dialog='', flags=0;
-let scheduled, lastTime=0, samples=0, next=0;
+let waiting='',scheduled,lastTime=0, samples=0, next=0;
 let queue=[], lastPoint=[320,212], buttons=0, selected=-1;
 // Reuse the full-resolution transfer buffers across frames. Two sets are
 // normally in flight, one in the renderer and one in this worker.
@@ -16,13 +16,14 @@ function report(kind,value) {
     if(kind===1)post('progress',{phase:'boot'});
     else if(kind===2)dialog=value;
     else if(kind===3)pendingVideo=value;
+    else if(kind===5)waiting=value;
 }
 function crash(err) {
     running=false;clearTimeout(scheduled);
     post('failure',{error:err.message||String(err),tick});
 }
 function call(...a){return game.call(...a)}
-function update(){
+function update(started){
     const old=flags;
     pendingVideo=dialog='';
     flags=call('state');
@@ -37,7 +38,8 @@ function update(){
     const elapsed=performance.now()-lastTime;
     const fps=elapsed>=950?Math.round(1000*samples/elapsed):0;
     if(fps){lastTime=performance.now();samples=0;}
-    postMessage({type:'frame',rgba:rgba.buffer,flags,tick,dialog,video:pendingVideo,fps,camera:cam},transfers);
+    const workMs=started==null?0:performance.now()-started;
+    postMessage({type:'frame',rgba:rgba.buffer,flags,tick,dialog,video:pendingVideo,fps,camera:cam,workMs},transfers);
     if(flags&(96|1024)){running=false; call('action',10,1,0);}
 }
 function mouse(x,y){
@@ -90,9 +92,19 @@ function step(){
     try{
         const now=performance.now();
         if(next>now+1){scheduled=setTimeout(step,next-now);return;}
-        input();
-        call('step');tick++;samples++;
-        update();
+        // An archive miss suspended this same guest call. Finish it before
+        // applying new input or advancing the simulation clock.
+        if(!waiting)input();
+        waiting='';
+        call('step');
+        if(waiting){
+            running=false;
+            call('action',10,1,0);
+            post('library',{name:waiting});
+            return;
+        }
+        tick++;samples++;
+        update(now);
         next+=40;
         if(performance.now()-next>80)next=performance.now();
         if(running)scheduled=setTimeout(step,Math.max(0,next-performance.now()));

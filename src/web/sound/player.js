@@ -1,3 +1,5 @@
+import {openTrack} from './track.js';
+
 // Main-thread Web Audio backend. All audio originates in the local GOG
 // installation. The context is owned by the host and shared with NAV video.
 const PLAY = 1, CHANGE = 2, STOP = 3, RELEASE = 4, PAUSE = 5, RESET = 6, MUTE = 7;
@@ -183,6 +185,31 @@ export class GameAudio {
     if (!this.paused && !this.fxPaused) v.resume();
   }
 
+  trackError(state, err) {
+    if (this.track !== state) return;
+    state.voice?.dispose();
+    this.track = null;
+    this.onError(err);
+  }
+
+  attachTrack(state, voice) {
+    state.voice = voice;
+    voice.loop = !!(state.flags & LOOP);
+    this.syncMusic();
+  }
+
+  // Preserve the original Web Audio path for browser/codec restrictions.
+  async bufferedTrack(state, data) {
+    if (this.track !== state) return;
+    const buffer = await this.context.decodeAudioData(data);
+    if (this.track !== state) return;
+    const voice = new Voice(this.context, buffer, this.music, () => {
+      if (this.track === state) this.track = null;
+    }, true);
+    voice.offset = state.offset;
+    this.attachTrack(state, voice);
+  }
+
   // A late read/decode cannot start a track after a sector change, exit or
   // restart. Serialize decodes to bound memory during rapid track changes.
   cd(track, flags) {
@@ -194,31 +221,33 @@ export class GameAudio {
     }
     if (this.track?.id !== track) {
       this.track?.voice?.dispose();
-      const state = {id: track, flags, voice: null};
+      const state = {id: track, flags, voice: null, offset: 0};
       this.track = state;
       this.cdTask = this.cdTask.then(async () => {
         if (this.track !== state) return;
         const file = await this.read("MUSIC/Track" + String(track).padStart(2, "0") + ".ogg");
         if (this.track !== state) return;
         if (!file) throw new Error("Missing Ogg track " + track);
-        // decodeAudioData detaches its input. Keep the host's file cache intact.
         const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
-        const buffer = await this.context.decodeAudioData(bytes.slice().buffer);
-        if (this.track !== state) return;
-        const v = new Voice(this.context, buffer, this.music, () => {
+        const voice = openTrack(this.context, this.music, bytes, () => {
           if (this.track === state) this.track = null;
-        }, true);
-        v.loop = !!(state.flags & LOOP);
-        state.voice = v;
-        this.syncMusic();
-      }).catch(err => {
-        if (this.track === state) {
-          this.track = null;
-          this.onError(err);
-        }
-      });
+        }, (blob, offset) => {
+          if (this.track !== state) return;
+          state.voice = null;
+          state.offset = offset;
+          // A blocked play() can arrive well after the initial load. Reuse
+          // the compressed Blob so switching paths needs no second request.
+          this.cdTask = this.cdTask.then(async () => {
+            if (this.track === state) await this.bufferedTrack(state, await blob.arrayBuffer());
+          }).catch(err => this.trackError(state, err));
+        });
+        if (voice) this.attachTrack(state, voice);
+        // decodeAudioData detaches its input. Leave the file cache intact.
+        else await this.bufferedTrack(state, bytes.slice().buffer);
+      }).catch(err => this.trackError(state, err));
     } else {
       this.track.flags = flags;
+      if (flags & RESTART) this.track.offset = 0;
       const v = this.track.voice;
       if (v) {
         if (flags & RESTART) {

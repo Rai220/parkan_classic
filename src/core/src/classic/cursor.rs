@@ -10,10 +10,10 @@ const MASK: usize = SIDE * SIDE / 8;
 const BITS: usize = 4 + 40 + 8; // hotspot, BITMAPINFOHEADER, two RGBQUADs
 
 impl Game {
+    pub(crate) fn has_cursor(&self) -> Result<bool> {
+        Ok(self.cursor != 0 && self.get(0x44a7e8)? != 0)
+    }
     pub(crate) fn draw_cursor(&self, frame: &mut [u32]) -> Result<()> {
-        if self.cursor == 0 || self.get(0x44a7e8)? == 0 {
-            return Ok(());
-        }
         let Some(&address) = self.resources.get(&(EXE, RT_GROUP_CURSOR, self.cursor)) else {
             // Non-resource handles such as a system cursor have no PE image.
             return Ok(());

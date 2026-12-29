@@ -26,7 +26,12 @@ impl Game {
             }
             "GetFileSize" => {
                 let (k, _) = &self.handles[&x];
-                (2, self.files[k].len() as u32)
+                (
+                    2,
+                    self.archives
+                        .get(k)
+                        .map_or(self.files[k].len() as u32, |a| a.size),
+                )
             }
             "CreateFileMappingA" => {
                 self.next += 1;
@@ -35,17 +40,29 @@ impl Game {
             }
             "MapViewOfFile" => {
                 let k = self.handles[&x].0.clone();
+                if let Some(archive) = self.archives.get(&k) {
+                    ensure!(q == 0 && w == 0 && z == 0, "unexpected partial view");
+                    let addr = self.allocate(archive.size, false)?;
+                    self.archives
+                        .get_mut(&k)
+                        .unwrap()
+                        .mount(&self.cpu, addr, &self.files[&k])?;
+                    return Ok((5, addr));
+                }
                 let n = if q == 0 {
                     self.files[&k].len() - w as usize
                 } else {
                     q as usize
                 };
-                let addr = self.alloc(n as u32)?;
+                let addr = self.allocate(n as u32, false)?;
                 self.cpu
                     .mem_write(addr as u64, &self.files[&k][w as usize..w as usize + n])?;
                 (5, addr)
             }
             "UnmapViewOfFile" => {
+                for archive in self.archives.values_mut() {
+                    archive.views.retain(|&a| a != x);
+                }
                 self.free(x);
                 (1, 1)
             }

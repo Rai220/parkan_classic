@@ -6278,7 +6278,41 @@ function f10016f10(){
    eax=Math.min(Math.clz32(t),5);ecx=t<<Math.min(eax+1,5);esp+=8;
 }
 function f10009690(){throw Error("NGI depth buffer full");}
-function f10006f80(){throw Error("Unsupported solid surface");}
+// NGI's untextured spans (10006e70 + 10006f80), specifically the normal
+// 8-bit palette and 10105670 filler. Other palettes remain in the guest.
+// Alignment matters: leading bytes use the first sample, a complete group
+// of four uses the next sample, even when the destination starts aligned.
+function f10006f80(){
+ const o=V(ecx)>>2,display=I[o+74],d=V(display)>>2;
+ if(I[o+80]){I[o+80]=0;I[d+34]++;B[(d<<2)+75]=12}
+ const row=I[d+78+4*I[o+86]],count=I[o+105],table=I[V(I[d+22]+80)>>2];
+ const color=I[o+84],origin=I[o+95],shade=I[o+99],slope=I[o+100];
+ for(let i=0,p=o+0x5508/4;i<count;i++,p+=16){
+    const start=I[p],len=I[p+1]-start+1,screen=row+start;
+    const colors=ecx+0xa4f0+(start&~3),q=V(colors)>>2;
+    I[p+3]=colors;I[p+4]=screen;I[p+6]=len;
+    let light=(shade+Math.imul(start-origin,slope))|0;
+    let z=q;
+    for(let j=0;j<len;j+=4) {
+       I[z++]=B[V(table+color+((light>>8)&~255))];
+       light=(light+4*slope)|0;
+    }
+    I[z]=I[z-1];
+    let dest=V(screen),n=len,k=q;
+    while((dest&3)&&n>0){B[dest++]=I[q];n--}
+    if(n>=4) {
+       k++;
+       while(n>=4){
+          I[dest>>2]=Math.imul(I[k++],0x01010101);
+          dest+=4;n-=4;
+       }
+    }
+    while(n>0){B[dest++]=I[k];n--}
+    edx=colors+4*(k-q+1);
+ }
+ esp+=4;eax=count;ecx=0x10105670;
+}
+
 function f10002ed0(){let pc=268447440,t=0,tmp=0; for(;;)switch(pc){
 case 0x10002ed0:
 I[V(esp-=4)>>2]=ebp;
@@ -12548,8 +12582,492 @@ ebp=I[V(0x107678f8)>>2];
 if(true){pc=0x1071bea8;continue;}
 default:throw Error("unreachable");}}
 // Return to an unhandled native call, with the original nested stack intact.
+// WALK3D corridor surface passes. Preserve both visibility lists, all
+// signed counters and animated surface updates in their original order.
+function f10726ab0(){let pc=275933872,t=0,tmp=0; for(;;)switch(pc){
+case 0x10726ab0:
+esp=(t=((esp)-(0x8))|0);
+eax=I[V(0x107f0a28)>>2];
+I[V(esp-=4)>>2]=ebx;
+eax=(t=((eax)<<(0xd))|0);
+I[V(esp-=4)>>2]=ebp;
+ebx=eax;
+ebp=(t=((ebp)^(ebp))|0);
+I[V(esp-=4)>>2]=esi;
+t=((W[V(ebx+0x1078d310)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+I[V(esp-=4)>>2]=edi;
+I[V(esp+0x10)>>2]=ebx;
+if(t<=0){pc=0x10726b5d;continue;}
+eax=I[V(0x107678f0)>>2];
+edi=(ebx+0x1078c870);
+case 0x10726adf:
+ecx=(W[V(edi)>>1]<<16>>16);
+esi=ecx;
+esi=(t=((esi)<<(0x7))|0);
+edx=(edx&~255)|(((B[V(eax+esi+0x68)])&255)<<0);
+t=((edx>>0&255)<<24);
+if(t<0){pc=0x10726b16;continue;}
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275933951; f10724500();
+eax=I[V(0x107678f0)>>2];
+ecx=(W[V(eax+esi+0x5e)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10767100)>>1])&65535)<<0);
+W[V(eax+esi+0x5e)>>1]=(edx>>0&65535);
+case 0x10726b16:
+ecx=(ecx&~65535)|(((W[V(eax+esi+0x24)>>1])&65535)<<0);
+t=(((ecx>>0&65535))<<16>>16)-((0x1f)<<16>>16);
+if(t<0){pc=0x10726b48;continue;}
+t=(((ecx>>0&65535))<<16>>16)-((0x27)<<16>>16);
+if(t>0){pc=0x10726b48;continue;}
+edx=(edx&~255)|(((B[V(eax+esi+0x6e)])&255)<<0);
+ecx=(eax+esi+0x6e);
+edx=(edx&~255)|((((t=(((edx>>0&255))+(1))|0))&255)<<0);
+B[V(ecx)]=(edx>>0&255);
+ebx=(ebx&~255)|((((edx>>0&255))&255)<<0);
+edx=(edx&~255)|(((B[V(eax+esi+0x6f)])&255)<<0);
+esi=((edx>>0&255)<<16>>16);
+ebx=((ebx>>0&255)<<16>>16);
+esi=(t=((esi)-(1))|0);
+t=(ebx)-(esi);
+if(t<=0){pc=0x10726b48;continue;}
+edx=(edx&~255)|((((-(edx>>0&255))|0)&255)<<0);
+B[V(ecx)]=(edx>>0&255);
+case 0x10726b48:
+ebx=I[V(esp+0x10)>>2];
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+ecx=(W[V(ebx+0x1078d310)>>1]<<16>>16);
+t=(ebp)-(ecx);
+if(t<0){pc=0x10726adf;continue;}
+if(true){pc=0x10726b62;continue;}
+case 0x10726b5d:
+eax=I[V(0x107678f0)>>2];
+case 0x10726b62:
+ebp=(t=((ebp)^(ebp))|0);
+t=((W[V(ebx+0x1078ddb2)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+if(t<=0){pc=0x10726bc5;continue;}
+edi=I[V(0x107678f8)>>2];
+ebx=(ebx+0x1078d312);
+case 0x10726b79:
+ecx=(W[V(ebx)>>1]<<16>>16);
+esi=ecx;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(edi+esi+0x5a)>>1])<<16>>16)-((0x46)<<16>>16);
+if(t){pc=0x10726bb0;continue;}
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=275934099; f107248d0();
+edi=I[V(0x107678f8)>>2];
+edx=(W[V(edi+esi+0x58)>>1]<<16>>16);
+eax=(eax&~65535)|(((W[V(4*edx+0x10766890)>>1])&65535)<<0);
+W[V(edi+esi+0x58)>>1]=(eax>>0&65535);
+eax=I[V(0x107678f0)>>2];
+case 0x10726bb0:
+ecx=I[V(esp+0x10)>>2];
+ebp=(t=((ebp)+(1))|0);
+ebx=(t=((ebx)+(0x2))|0);
+edx=(W[V(ecx+0x1078ddb2)>>1]<<16>>16);
+t=(ebp)-(edx);
+if(t<0){pc=0x10726b79;continue;}
+if(true){pc=0x10726bcb;continue;}
+case 0x10726bc5:
+edi=I[V(0x107678f8)>>2];
+case 0x10726bcb:
+ecx=I[V(0x107f0a18)>>2];
+t=(ecx&ecx);
+if(t<0){pc=0x10726ce1;continue;}
+ecx=(t=((ecx)<<(0xd))|0);
+I[V(esp+0x14)>>2]=0x0;
+I[V(esp+0x10)>>2]=ecx;
+t=((W[V(ecx+0x1078d310)>>1])<<16>>16)-((0x0)<<16>>16);
+if(t<=0){pc=0x10726c8b;continue;}
+ebp=(ecx+0x1078c870);
+case 0x10726bfc:
+ecx=(W[V(ebp)>>1]<<16>>16);
+esi=ecx;
+esi=(t=((esi)<<(0x7))|0);
+edx=(edx&~255)|(((B[V(eax+esi+0x68)])&255)<<0);
+t=((edx>>0&255)<<24);
+if(t<0){pc=0x10726c3a;continue;}
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=ecx;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275934237; f10724500();
+eax=I[V(0x107678f0)>>2];
+edi=I[V(0x107678f8)>>2];
+ecx=(W[V(eax+esi+0x5e)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10767100)>>1])&65535)<<0);
+W[V(eax+esi+0x5e)>>1]=(edx>>0&65535);
+case 0x10726c3a:
+ecx=(ecx&~65535)|(((W[V(eax+esi+0x24)>>1])&65535)<<0);
+t=(((ecx>>0&65535))<<16>>16)-((0x1f)<<16>>16);
+if(t<0){pc=0x10726c6c;continue;}
+t=(((ecx>>0&65535))<<16>>16)-((0x27)<<16>>16);
+if(t>0){pc=0x10726c6c;continue;}
+edx=(edx&~255)|(((B[V(eax+esi+0x6e)])&255)<<0);
+ecx=(eax+esi+0x6e);
+edx=(edx&~255)|((((t=(((edx>>0&255))+(1))|0))&255)<<0);
+B[V(ecx)]=(edx>>0&255);
+ebx=(ebx&~255)|((((edx>>0&255))&255)<<0);
+edx=(edx&~255)|(((B[V(eax+esi+0x6f)])&255)<<0);
+esi=((edx>>0&255)<<16>>16);
+ebx=((ebx>>0&255)<<16>>16);
+esi=(t=((esi)-(1))|0);
+t=(ebx)-(esi);
+if(t<=0){pc=0x10726c6c;continue;}
+edx=(edx&~255)|((((-(edx>>0&255))|0)&255)<<0);
+B[V(ecx)]=(edx>>0&255);
+case 0x10726c6c:
+ecx=I[V(esp+0x10)>>2];
+edx=I[V(esp+0x14)>>2];
+edx=(t=((edx)+(1))|0);
+ebp=(t=((ebp)+(0x2))|0);
+esi=(W[V(ecx+0x1078d310)>>1]<<16>>16);
+t=(edx)-(esi);
+I[V(esp+0x14)>>2]=edx;
+if(t<0){pc=0x10726bfc;continue;}
+case 0x10726c8b:
+ebp=(t=((ebp)^(ebp))|0);
+t=((W[V(ecx+0x1078ddb2)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+if(t<=0){pc=0x10726ce1;continue;}
+ebx=(ecx+0x1078d312);
+case 0x10726c9c:
+eax=(W[V(ebx)>>1]<<16>>16);
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(edi+esi+0x5a)>>1])<<16>>16)-((0x46)<<16>>16);
+if(t){pc=0x10726cce;continue;}
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275934390; f107248d0();
+edi=I[V(0x107678f8)>>2];
+eax=(W[V(edi+esi+0x58)>>1]<<16>>16);
+ecx=(ecx&~65535)|(((W[V(4*eax+0x10766890)>>1])&65535)<<0);
+W[V(edi+esi+0x58)>>1]=(ecx>>0&65535);
+case 0x10726cce:
+edx=I[V(esp+0x10)>>2];
+ebp=(t=((ebp)+(1))|0);
+ebx=(t=((ebx)+(0x2))|0);
+eax=(W[V(edx+0x1078ddb2)>>1]<<16>>16);
+t=(ebp)-(eax);
+if(t<0){pc=0x10726c9c;continue;}
+case 0x10726ce1:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+ebx=I[V(esp)>>2];esp+=4;
+esp=(t=((esp)+(0x8))|0);
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10726cf0(){let pc=275934448,t=0,tmp=0; for(;;)switch(pc){
+case 0x10726cf0:
+eax=I[V(0x107f0a28)>>2];
+I[V(esp-=4)>>2]=ebx;
+eax=(t=((eax)<<(0xd))|0);
+I[V(esp-=4)>>2]=ebp;
+ebx=eax;
+ebp=(t=((ebp)^(ebp))|0);
+I[V(esp-=4)>>2]=esi;
+t=((W[V(ebx+0x1078ddb2)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+I[V(esp-=4)>>2]=edi;
+if(t<=0){pc=0x10726da0;continue;}
+ecx=I[V(0x107678f8)>>2];
+edi=(ebx+0x1078d312);
+case 0x10726d19:
+eax=(W[V(edi)>>1]<<16>>16);
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(ecx+esi+0x5a)>>1])<<16>>16)-((0xc8)<<16>>16);
+if(t){pc=0x10726d8b;continue;}
+I[V(esp-=4)>>2]=0x100002;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275934519; f107248d0();
+ecx=I[V(0x107678f8)>>2];
+edx=I[V(0x10778f70)>>2];
+eax=(W[V(ecx+esi)>>1]<<16>>16);
+eax=(t=((eax)<<(0x5))|0);
+fp[top+1]=F[V(eax+edx+0x8)>>2];top++;
+tmp=F[V(0x1073b324)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10726d6e;continue;}
+eax=I[V(0x10863a9c)>>2];
+edx=(t=((edx)^(edx))|0);
+tmp=I[V(0x1073b24c)>>2]>>>0;edx=(eax>>>0)%tmp|0;eax=(eax>>>0)/tmp|0;
+t=(edx&edx);
+if(t){pc=0x10726d8b;continue;}
+if(true){pc=0x10726d77;continue;}
+case 0x10726d6e:
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x10726d8b;continue;}
+case 0x10726d77:
+edx=(W[V(ecx+esi+0x58)>>1]<<16>>16);
+eax=(ecx+esi+0x58);
+edx=(edx&~65535)|(((W[V(4*edx+0x10766890)>>1])&65535)<<0);
+W[V(eax)>>1]=(edx>>0&65535);
+case 0x10726d8b:
+eax=(W[V(ebx+0x1078ddb2)>>1]<<16>>16);
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+t=(ebp)-(eax);
+if(t<0){pc=0x10726d19;continue;}
+if(true){pc=0x10726da6;continue;}
+case 0x10726da0:
+ecx=I[V(0x107678f8)>>2];
+case 0x10726da6:
+eax=I[V(0x107f0a18)>>2];
+t=(eax&eax);
+if(t<0){pc=0x10726e4d;continue;}
+eax=(t=((eax)<<(0xd))|0);
+ebx=eax;
+ebp=(t=((ebp)^(ebp))|0);
+t=((W[V(ebx+0x1078ddb2)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+if(t<=0){pc=0x10726e4d;continue;}
+edi=(ebx+0x1078d312);
+case 0x10726dcd:
+eax=(W[V(edi)>>1]<<16>>16);
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(ecx+esi+0x5a)>>1])<<16>>16)-((0xc8)<<16>>16);
+if(t){pc=0x10726e3e;continue;}
+I[V(esp-=4)>>2]=0x100002;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275934699; f107248d0();
+ecx=I[V(0x107678f8)>>2];
+eax=I[V(0x10778f70)>>2];
+edx=(W[V(ecx+esi)>>1]<<16>>16);
+edx=(t=((edx)<<(0x5))|0);
+fp[top+1]=F[V(edx+eax+0x8)>>2];top++;
+tmp=F[V(0x1073b324)>>2];sw=fp[top]<tmp?0x100:fp[top]===tmp?0x4000:0;top-=1;
+eax=(eax&~65535)|(((sw)&65535)<<0);
+t=((eax>>8&255)&0x41);
+if(!t){pc=0x10726e21;continue;}
+eax=I[V(0x10863a9c)>>2];
+edx=(t=((edx)^(edx))|0);
+tmp=I[V(0x1073b24c)>>2]>>>0;edx=(eax>>>0)%tmp|0;eax=(eax>>>0)/tmp|0;
+t=(edx&edx);
+if(t){pc=0x10726e3e;continue;}
+if(true){pc=0x10726e2a;continue;}
+case 0x10726e21:
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x10726e3e;continue;}
+case 0x10726e2a:
+edx=(W[V(ecx+esi+0x58)>>1]<<16>>16);
+eax=(ecx+esi+0x58);
+edx=(edx&~65535)|(((W[V(4*edx+0x10766890)>>1])&65535)<<0);
+W[V(eax)>>1]=(edx>>0&65535);
+case 0x10726e3e:
+eax=(W[V(ebx+0x1078ddb2)>>1]<<16>>16);
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+t=(ebp)-(eax);
+if(t<0){pc=0x10726dcd;continue;}
+case 0x10726e4d:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+ebx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
+function f10727340(){let pc=275936064,t=0,tmp=0; for(;;)switch(pc){
+case 0x10727340:
+I[V(esp-=4)>>2]=ecx;
+eax=I[V(0x107f0a28)>>2];
+I[V(esp-=4)>>2]=ebx;
+eax=(t=((eax)<<(0xd))|0);
+ebx=(t=((ebx)^(ebx))|0);
+I[V(esp-=4)>>2]=ebp;
+t=((W[V(eax+0x1078ddb2)>>1])<<16>>16)-(((ebx>>0&65535))<<16>>16);
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=edi;
+I[V(esp+0x10)>>2]=eax;
+if(t<=0){pc=0x107273fe;continue;}
+ebp=(eax+0x1078d312);
+case 0x10727366:
+esi=(W[V(ebp)>>1]<<16>>16);
+eax=I[V(0x107678f8)>>2];
+edi=esi;
+edi=(t=((edi)<<(0x7))|0);
+eax=(eax&~65535)|(((W[V(eax+edi+0x5a)>>1])&65535)<<0);
+t=(((eax>>0&65535))<<16>>16)-((0xa)<<16>>16);
+if(t<0){pc=0x10727385;continue;}
+t=(((eax>>0&65535))<<16>>16)-((0x1d)<<16>>16);
+if(t<=0){pc=0x1072738b;continue;}
+case 0x10727385:
+t=(((eax>>0&65535))<<16>>16)-((0x3e7)<<16>>16);
+if(t){pc=0x107273e7;continue;}
+case 0x1072738b:
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=275936149; f107248d0();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x107273b5;continue;}
+eax=I[V(0x107678f8)>>2];
+ecx=(W[V(eax+edi+0x58)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10766890)>>1])&65535)<<0);
+W[V(eax+edi+0x58)>>1]=(edx>>0&65535);
+case 0x107273b5:
+esi=(t=((esi)+(0x2))|0);
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=275936194; f107248d0();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x107273e7;continue;}
+eax=I[V(0x107678f8)>>2];
+esi=(t=((esi)<<(0x7))|0);
+ecx=(W[V(esi+eax+0x58)>>1]<<16>>16);
+eax=(esi+eax+0x58);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10766890)>>1])&65535)<<0);
+W[V(eax)>>1]=(edx>>0&65535);
+case 0x107273e7:
+eax=I[V(esp+0x10)>>2];
+ebx=(t=((ebx)+(1))|0);
+ebp=(t=((ebp)+(0x2))|0);
+ecx=(W[V(eax+0x1078ddb2)>>1]<<16>>16);
+t=(ebx)-(ecx);
+if(t<0){pc=0x10727366;continue;}
+case 0x107273fe:
+ebp=(t=((ebp)^(ebp))|0);
+t=((W[V(eax+0x1078d310)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+if(t<=0){pc=0x10727468;continue;}
+edi=(eax+0x1078c870);
+case 0x1072740f:
+eax=(W[V(edi)>>1]<<16>>16);
+edx=I[V(0x107678f0)>>2];
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(edx+esi+0x24)>>1])<<16>>16)-((0x4)<<16>>16);
+if(t){pc=0x10727455;continue;}
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275936309; f10724500();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x10727455;continue;}
+eax=I[V(0x107678f0)>>2];
+ecx=(W[V(eax+esi+0x5e)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10767100)>>1])&65535)<<0);
+W[V(eax+esi+0x5e)>>1]=(edx>>0&65535);
+case 0x10727455:
+eax=I[V(esp+0x10)>>2];
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+ecx=(W[V(eax+0x1078d310)>>1]<<16>>16);
+t=(ebp)-(ecx);
+if(t<0){pc=0x1072740f;continue;}
+case 0x10727468:
+eax=I[V(0x107f0a18)>>2];
+t=(eax&eax);
+if(t<0){pc=0x10727594;continue;}
+eax=(t=((eax)<<(0xd))|0);
+ebx=(t=((ebx)^(ebx))|0);
+I[V(esp+0x10)>>2]=eax;
+t=((W[V(eax+0x1078ddb2)>>1])<<16>>16)-(((ebx>>0&65535))<<16>>16);
+if(t<=0){pc=0x1072752a;continue;}
+ebp=(eax+0x1078d312);
+case 0x10727491:
+esi=(W[V(ebp)>>1]<<16>>16);
+edx=I[V(0x107678f8)>>2];
+edi=esi;
+edi=(t=((edi)<<(0x7))|0);
+eax=(eax&~65535)|(((W[V(edx+edi+0x5a)>>1])&65535)<<0);
+t=(((eax>>0&65535))<<16>>16)-((0xa)<<16>>16);
+if(t<0){pc=0x107274b1;continue;}
+t=(((eax>>0&65535))<<16>>16)-((0x1d)<<16>>16);
+if(t<=0){pc=0x107274b7;continue;}
+case 0x107274b1:
+t=(((eax>>0&65535))<<16>>16)-((0x3e7)<<16>>16);
+if(t){pc=0x10727513;continue;}
+case 0x107274b7:
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=275936449; f107248d0();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x107274e1;continue;}
+eax=I[V(0x107678f8)>>2];
+ecx=(W[V(eax+edi+0x58)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10766890)>>1])&65535)<<0);
+W[V(eax+edi+0x58)>>1]=(edx>>0&65535);
+case 0x107274e1:
+esi=(t=((esi)+(0x2))|0);
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=esi;
+I[V(esp-=4)>>2]=275936494; f107248d0();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x10727513;continue;}
+eax=I[V(0x107678f8)>>2];
+esi=(t=((esi)<<(0x7))|0);
+ecx=(W[V(esi+eax+0x58)>>1]<<16>>16);
+eax=(esi+eax+0x58);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10766890)>>1])&65535)<<0);
+W[V(eax)>>1]=(edx>>0&65535);
+case 0x10727513:
+eax=I[V(esp+0x10)>>2];
+ebx=(t=((ebx)+(1))|0);
+ebp=(t=((ebp)+(0x2))|0);
+ecx=(W[V(eax+0x1078ddb2)>>1]<<16>>16);
+t=(ebx)-(ecx);
+if(t<0){pc=0x10727491;continue;}
+case 0x1072752a:
+ebp=(t=((ebp)^(ebp))|0);
+t=((W[V(eax+0x1078d310)>>1])<<16>>16)-(((ebp>>0&65535))<<16>>16);
+if(t<=0){pc=0x10727594;continue;}
+edi=(eax+0x1078c870);
+case 0x1072753b:
+eax=(W[V(edi)>>1]<<16>>16);
+edx=I[V(0x107678f0)>>2];
+esi=eax;
+esi=(t=((esi)<<(0x7))|0);
+t=((W[V(edx+esi+0x24)>>1])<<16>>16)-((0x4)<<16>>16);
+if(t){pc=0x10727581;continue;}
+I[V(esp-=4)>>2]=0x2;
+I[V(esp-=4)>>2]=0x0;
+I[V(esp-=4)>>2]=eax;
+eax=I[V(0x1081f85c)>>2];
+I[V(esp-=4)>>2]=eax;
+I[V(esp-=4)>>2]=275936609; f10724500();
+t=(B[V(0x10863a9c)]&0x1);
+if(t){pc=0x10727581;continue;}
+eax=I[V(0x107678f0)>>2];
+ecx=(W[V(eax+esi+0x5e)>>1]<<16>>16);
+edx=(edx&~65535)|(((W[V(4*ecx+0x10767100)>>1])&65535)<<0);
+W[V(eax+esi+0x5e)>>1]=(edx>>0&65535);
+case 0x10727581:
+eax=I[V(esp+0x10)>>2];
+ebp=(t=((ebp)+(1))|0);
+edi=(t=((edi)+(0x2))|0);
+ecx=(W[V(eax+0x1078d310)>>1]<<16>>16);
+t=(ebp)-(ecx);
+if(t<0){pc=0x1072753b;continue;}
+case 0x10727594:
+edi=I[V(esp)>>2];esp+=4;
+esi=I[V(esp)>>2];esp+=4;
+ebp=I[V(esp)>>2];esp+=4;
+eax=(t=((eax)^(eax))|0);
+ebx=I[V(esp)>>2];esp+=4;
+ecx=I[V(esp)>>2];esp+=4;
+esp+=4;return;
+default:throw Error("unreachable");}}
 const escaped={};
-const extra=new Set([0x1071bc37,0x10002420, 0x10002ed0, 0x10b01760, 0x10b01aa0, 0x10710010, 0x10724500, 0x107248d0, 0x107102c0, 0x10901ad0, 0x1071cb60, 0x107108f0, 0x1071bbda, 0x10709020]);
+const extra=new Set([0x10726ab0,0x10726cf0,0x10727340,0x1071bc37,0x10002420, 0x10002ed0, 0x10b01760, 0x10b01aa0, 0x10710010, 0x10724500, 0x107248d0, 0x107102c0, 0x10901ad0, 0x1071cb60, 0x107108f0, 0x1071bbda, 0x10709020]);
 let resume=0;
 function giveBack(address){resume=address;throw escaped;}
 function direct(target) {
@@ -12563,7 +13081,19 @@ function direct(target) {
   }
   case 0x10006420:{
    const display=I[V(ecx+0x128)>>2], texture=I[V(ecx+0x4b0)>>2];
-   return I[V(ecx+0x144)>>2] && !(I[V(texture+0x14)>>2]&0x1000000) &&
+   if(!I[V(ecx+0x144)>>2])return I[V(display+0x58)>>2] && !B[V(display+0x92)] &&
+     !B[V(0x100291a4)] && I[V(0x10029238)>>2]===0x10105670 && I[V(0x100291c4)>>2]===0x10101420;
+   if((I[V(texture+0x14)>>2]&0x1000000) && B[V(display+0x92)]===2) {
+     // Predict NGI's upper mip level before entering the span loop.
+     // Mode 7 is verified only for the first eight indexed fillers.
+     const first=Math.min(Math.clz32(I[V(texture+4)>>2]<<23),5);
+     const last=first+I[V(texture+12)>>2]-1;
+     return last>=first && last<8 && I[V(display+0x58)>>2] && !B[V(0x100291a4)] &&
+       I[V(0x1002927c)>>2]===0x10104990 && I[V(0x10029268)>>2]===0x10102c10 &&
+       (I[V(ecx+0x140)>>2] || (I[V(ecx+0x1ac)>>2]===7 && I[V(ecx+0x1a0)>>2]<8)) &&
+       (I[V(ecx+0x4ac)>>2]===0x2102 || I[V(ecx+0x4ac)>>2]===0x2302);
+   }
+   return !(I[V(texture+0x14)>>2]&0x1000000) &&
        I[V(display+0x58)>>2] && !B[V(display+0x92)] && !B[V(0x100291a4)] &&
        I[V(0x10029268)>>2]===0x10102c10;
   }
@@ -12572,6 +13102,12 @@ function direct(target) {
 }
 
 const funcs=new Map([
+ [0x10726ab0,f10726ab0],
+ [0x10726cf0,f10726cf0],
+ [0x10727340,f10727340],
+
+ [0x10b01370,f10b01370],
+ [0x10101744,null],[0x1070e0c3,null],[0x1071b2ac,null],[0x10b01f9e,null],
  [0x1071bc37,()=>f1071bbda(0x1071bc37)],
  [0x10002420,f10002420],
  [0x10002ed0,f10002ed0],
@@ -12616,6 +13152,68 @@ for(const [pc,n] of [[0x10001ff0,5],[0x10002d70,3],[0x10001350,3],[0x100110b9,4]
 let skipped=0,hit=0;
 function process(pc){
  refresh();
+ // WALK3D!1000e020 updates three vertices of every effects triangle in
+ // order. The original lifespan, lighting and cleanup paths follow it.
+ if(pc===0x1070e0c3){
+    const obj=V(cpu.reg_read('ESI'))>>2, count=I[obj+11];
+    const vertices=V(I[obj+10])>>2;
+    const velocity=cpu.reg_read(22);
+    let v=V(velocity)>>2;
+    const first=cpu.reg_read('EBX');
+    let record=V(cpu.reg_read(24)+cpu.reg_read(19))>>2;
+    for(let i=first;i<count;i++,v++,record+=19){
+       const dx=F[v-300],dy=F[v],dz=F[v+300];
+       for(let j=1;j<=3;j++){
+          const offset=vertices+I[record+j]*8;
+          F[offset]+=dx;F[offset+1]+=dy;F[offset+2]+=dz;
+       }
+       if(I[record+9]<-80)I[record+9]+=3;
+    }
+    cpu.reg_write('EBX',count);cpu.reg_write('EDI',count);
+    cpu.reg_write(22,velocity+4*(count-first));
+    return 0x1070e1d2;
+ }
+ // Skip invisible wall records, preserving the index and per-wall mark.
+ // Restart the original code at the first wall that needs its geometry.
+ if(pc===0x1071b2ac){
+    const sp=V(cpu.reg_read(30))>>2, count=W[V(I[sp+11]+0x1078d310)>>1]<<16>>16;
+    const walls=I[V(0x107678f0)>>2];
+    let idx=I[sp+9],ptr=I[sp+6];
+    for(;;){
+       const id=W[V(ptr)>>1]<<16>>16,mark=V(0x1085bdc0+id);
+       I[sp+8]=id;
+       if(!B[mark]){
+          B[mark]=1;
+          const offset=id*128;
+          I[sp+5]=offset;
+          if(W[V(walls+offset+36)>>1]){
+             cpu.reg_write(19,walls);cpu.reg_write(24,offset);
+             I[sp+9]=idx;I[sp+6]=ptr;
+             return 0x1071b2e6;
+          }
+       }
+       ptr+=2;
+       if(++idx>=count)break;
+    }
+    I[sp+9]=idx;I[sp+6]=ptr;
+    cpu.reg_write(19,idx);cpu.reg_write('EDI',ptr);
+    return 0x1071b8c8;
+ }
+ // Only the aligned middle of the 8-bit filler. Keep the original
+ // handling of leading and trailing bytes for partially clipped rows.
+ if(pc===0x10101744){
+   const addr=cpu.reg_read(24),n=cpu.reg_read(19),offset=V(addr)>>2;
+   I.fill(cpu.reg_read(22),offset,offset+(n>>>2));
+   cpu.reg_write(24,addr+n);cpu.reg_write(19,0);
+   return 0x1010174e;
+ }
+ // Clear exactly the original 50,000 bytes of the BSP visibility list.
+ if(pc===0x10b01f9e) {
+   const addr=cpu.reg_read('EDI'),len=cpu.reg_read(22)*4;
+   B.fill(0,V(addr),V(addr)+len);
+   cpu.reg_write('EDI',addr+len);cpu.reg_write(22,0);
+   return 0x10b01fa0;
+ }
  if(pc===0x100110b9)return drawPanel();
  if(pc===0x10001ff0){
    const s=V(cpu.reg_read(30))>>2;
@@ -12629,10 +13227,7 @@ function process(pc){
  if(pc===0x10001350 && I[V(I[V(ecx+0x58)>>2]+4)>>2]!==1)return aliases.get(pc);
  if(pc===0x10015220 && (I[V(ecx+0x4ac)>>2]&0x1000000))return aliases.get(pc);
  if(pc===0x10006420){
-   const display=I[V(ecx+0x128)>>2], texture=I[V(ecx+0x4b0)>>2];
-   if(!I[V(ecx+0x144)>>2] || (I[V(texture+0x14)>>2]&0x1000000) ||
-       !I[V(display+0x58)>>2] || B[V(display+0x92)] || B[V(0x100291a4)] ||
-       I[V(0x10029268)>>2]!==0x10102c10){
+   if(!direct(pc)){
        skipped++;return aliases.get(pc);
    }
  }

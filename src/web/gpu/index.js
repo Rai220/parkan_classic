@@ -28,6 +28,9 @@ class Renderer {
     this.lastRaf=0;
     this.fpsStart=0;
     this.nFrames=0;
+    this.workerPressure=0;
+    this.recovered=0;
+    this.busy=false;
     this.weight=0;
     this.slow=0;
     this.fast=0;
@@ -108,12 +111,28 @@ class Renderer {
       this.measure=time+500;
     }
     // Multiples of 4x3 preserve the original aspect exactly.
-    const max=this.mode==='auto'?[1,1.5,2,3][this.tier]:3;
+    const max=this.mode==='auto'?[1,1.5,2,3][this.busy?Math.min(1,this.tier):this.tier]:3;
     const scale=fixed?1:Math.min(max,Math.round(this.pixelRatio*160)/160);
     if(this.scale!==scale){
       this.scale=scale;
       this.backend.resize?.(scale);
     }
+  }
+  adaptToWorker({workMs,flags}){
+    // A fast compositor can hide a slow game thread. Only reduce presentation
+    // cost under sustained load; never change the 40 ms game timer. Ignore
+    // scene-loading stalls and require a longer quiet period to restore quality.
+    if(this.mode!=='auto'||!(workMs>0)||workMs>240||flags&(4|8|16|32|64|1024))return;
+    if(this.busy){
+      this.recovered=workMs<25?this.recovered+1:Math.max(0,this.recovered-4);
+      if(this.recovered<65)return;
+      this.busy=false;
+    }else{
+      this.workerPressure=workMs>=34?this.workerPressure+1:Math.max(0,this.workerPressure-1);
+      if(this.workerPressure<12)return;
+      this.busy=true;
+    }
+    this.workerPressure=this.recovered=this.measure=this.next=0;
   }
   adapt(time){
     // Use consecutive rAF durations while moving. A 25 Hz guest tick
@@ -137,6 +156,7 @@ class Renderer {
   }
   draw(frame){
     if(this.stopped || !frame?.rgba || frame.rgba.byteLength!==STRIDE)return;
+    this.adaptToWorker(frame);
     const time=now(),dt=time-this.lastInput;
     const prev=this.previous;
     const c=frame.camera;
@@ -179,10 +199,10 @@ class Renderer {
     this.adapt(time);
     if(this.motion && time+.7<this.next){this.request();return;}
     const low=this.mode==='low'||this.mode==='auto' && this.tier===0;
-    const delay=periodFor(low?'low':this.mode);
+    const delay=periodFor(low?'low':this.busy?'60':this.mode);
     this.next=this.next && Math.abs(time-this.next)<delay*.6?this.next+delay:time+delay;
     const t=this.motion ? Math.max(0,Math.min(1,(time-this.epoch)/this.interval)) : 1;
-    const detail=this.mode==='classic'?0:low?1:2;
+    const detail=this.mode==='classic'?0:low||this.busy?1:2;
     try{
       this.size(time);
       const u=parameters(this.params,this.previous,this.motion,t,this.scale,detail);
