@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090e">
+<link rel="icon" href="data:,">
+<title>Стыковка с крейсером · Parkan Classic</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--lime:#bada86;--dim:#aaa8bd;--line:#403d52}
+body{margin:0;background:radial-gradient(ellipse at 65% -20%,#242233 0,transparent 63%),#08090e;color:#e9e6f1;font:15px system-ui,sans-serif;min-height:100svh;display:grid;align-items:center}
+main{width:min(94vw,1080px,max(590px,calc((100svh - 215px)*1.29)));margin:12px auto}
+nav,.row,.controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{font-size:12px}
+.brand{font-weight:700;letter-spacing:.19em;color:var(--dim)}
+.brand i{display:inline-block;vertical-align:1px;width:7px;height:7px;margin-right:8px;background:var(--lime);box-shadow:0 0 9px #abe08477}
+a{color:var(--lime);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-weight:570;letter-spacing:-.025em;font-size:clamp(20px,3vw,28px);margin:5px 0 10px}
+.row{margin:11px 0 6px;font-size:13px}
+button,select{background:#1a1925;border:1px solid var(--line);border-radius:4px;color:inherit;cursor:pointer;font:inherit;padding:5px 10px}
+button:hover,select:hover{border-color:#aca0c3;background:#262334}
+button[aria-pressed=true]{background:#363146;border-color:#807492}
+#options{display:flex;gap:4px}
+#options button{font-size:12px;padding:4px 8px}
+small,output{font:12px ui-monospace,monospace;color:var(--dim);white-space:nowrap}
+#candidate{color:var(--lime);font-weight:600}
+canvas{width:100%;height:auto;display:block;background:#030305;outline:1px solid #423e50;cursor:pointer}
+video{position:fixed;pointer-events:none;width:1px;height:1px;opacity:0;left:0;top:0}
+.controls{margin-top:16px;font-size:14px}
+#play{min-width:88px;color:var(--lime)}
+input{flex:1;min-width:30px;accent-color:var(--lime);cursor:pointer;margin:0}
+#message{color:#d8c296;line-height:1.6}
+[hidden]{display:none!important}
+@media(max-width:560px){
+ main{width:94vw} .controls{gap:5px;font-size:13px}#play{min-width:72px}button,select{padding:6px}#length{display:none}small{font-size:11px}
+ .row{font-size:12px;margin-top:16px}#options button{font-size:11px;padding:4px 5px}h1{margin-top:10px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav><span class="brand"><i></i>PARKAN CLASSIC</span><a id="game" href="../">Перейти к игре ↗</a></nav>
+<h1>Стыковка с крейсером</h1>
+<div id="message" role="status">Загрузка фрагмента…</div>
+<section hidden id="viewer">
+<div class="row"><div id="options" role="group" aria-label="Верхнее видео"><button id="old" aria-pressed="true">Сейчас в игре</button><button id="source" aria-pressed="false">Оригинал</button></div><small id="rate">60 кадров/с</small></div>
+<canvas width="640" height="248" id="top" aria-label="Выбранная версия для сравнения"></canvas>
+<div class="row"><span id="candidate">Пробная обработка · RIFE</span><small>30 кадров/с</small></div>
+<canvas width="640" height="248" id="new" aria-label="Пробная версия"></canvas>
+<div class="controls">
+<button id="play">Пауза</button><input id="position" type="range" min="0" max="269" step="1" value="0" aria-label="Кадр">
+<output><span id="time">0,00</span><span id="length"> / 4,50</span> с</output>
+<select id="speed" aria-label="Скорость"><option value="1">1×</option><option value=".5">0,5×</option><option value=".25">0,25×</option></select>
+</div>
+</section>
+<video muted playsinline loop preload="auto"></video>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const v=document.querySelector('video'),ctl=el('position');
+const upper=el('top').getContext('2d',{alpha:false}),lower=el('new').getContext('2d',{alpha:false});
+let original=false,sourceURL,anim;
+const status=s=>{el('viewer').hidden=true;el('message').hidden=false;el('message').textContent=s};
+function paint(){
+ if(v.readyState<2)return;
+ upper.drawImage(v,0,original?248:0,640,248,0,0,640,248);
+ lower.drawImage(v,0,496,640,248,0,0,640,248);
+ if(!v.seeking)ctl.value=Math.min(269,Math.floor(v.currentTime*60+.001));
+ el('time').textContent=v.currentTime.toFixed(2).replace('.',',');
+}
+function videoFrame(){paint();v.requestVideoFrameCallback(videoFrame)}
+function fallback(){paint();if(!v.paused)anim=requestAnimationFrame(fallback)}
+function version(useOriginal){
+ original=useOriginal;
+ el('rate').textContent=(original?10:60)+' кадров/с';
+ el('old').setAttribute('aria-pressed',!original);el('source').setAttribute('aria-pressed',original);paint()
+}
+el('old').onclick=()=>version(false);el('source').onclick=()=>version(true);
+function toggle(){if(v.paused)v.play().catch(()=>status('Браузер не запустил видео.'));else v.pause()}
+for(const id of ['top','new','play'])el(id).onclick=toggle;
+v.onpause=()=>{el('play').textContent='Пуск';cancelAnimationFrame(anim)};
+v.onplaying=()=>{el('play').textContent='Пауза';if(!v.requestVideoFrameCallback){cancelAnimationFrame(anim);fallback()}};
+v.onseeked=paint;
+ctl.oninput=()=>{v.pause();v.currentTime=(Number(ctl.value)+.05)/60};
+el('speed').onchange=e=>{v.playbackRate=Number(e.target.value)};
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||e.target===ctl)return;
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
+    e.preventDefault();ctl.value=Number(ctl.value)+(e.code==='ArrowLeft'?-1:1);ctl.oninput()
+ }
+});
+v.onerror=()=>status('Не удалось воспроизвести фрагмент. Требуется поддержка H.264.');
+v.onloadeddata=()=>{
+ el('message').hidden=true;el('viewer').hidden=false;paint();
+ if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(videoFrame);
+ v.play().catch(()=>{el('play').textContent='Пуск'});
+};
+async function openClip(){
+ const token=new URLSearchParams(location.hash.slice(1)).get('preview');
+ if(!token){status('Для просмотра откройте полную ссылку на сравнение.');return}
+ const raw=Uint8Array.from(atob(token.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ const res=await fetch('./6e9e6eab2332140766f976b50f2cad9d.bin',{credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok)throw Error('unavailable');
+ const bytes=new Uint8Array(await res.arrayBuffer());
+ const movie=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},key,bytes.subarray(12));
+ el('game').href='../?v=8b2af37c36fc'+location.hash;
+ v.muted=true;
+ v.src=sourceURL=URL.createObjectURL(new Blob([movie],{type:'video/mp4'}))
+}
+openClip().catch(()=>status('Не удалось открыть фрагмент. Проверьте подключение и полную ссылку.'));
+addEventListener('pagehide',e=>{if(!e.persisted&&sourceURL)URL.revokeObjectURL(sourceURL)});
+</script>
+</body>
+</html>

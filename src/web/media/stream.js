@@ -10,7 +10,6 @@ export class StreamMovies {
     this.onError = onError;
     this.active = null;
     this.paused = false;
-    canvas.style.background = "black";
     video.playsInline = true;
     video.hidden = true;
     this.setVolume(volume);
@@ -40,6 +39,7 @@ export class StreamMovies {
         v.style.top = film.height === 248 ? "62px" : "0px";
         v.style.height = film.height + "px";
         v.muted = !this.volume;
+        this.onFormat?.(film.height);
         v.hidden = false;
         listen(v, "error", () => fail(Error(name + ": " + (v.error?.message || "ошибка декодирования"))));
         listen(v, "ended", () => this.finish(s, false));

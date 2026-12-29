@@ -145,6 +145,7 @@ export class Movies {
           if (this.context && this.context.state !== "closed") s.audio = s.clip.audioBuffer(this.context);
           s.image = this.draw.createImageData(WIDTH, s.clip.height);
           s.top = s.clip.height === 248 ? 62 : 0;
+          this.onFormat?.(s.clip.height);
           this.draw.clearRect(0, 0, WIDTH, HEIGHT);
           this.paint(s, s.clip.next());
           if (!this.paused) this.start(s);

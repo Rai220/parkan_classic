@@ -1,3 +1,4 @@
+import {createLook} from './look.js';
 import {createRenderer} from './gpu/index.js';
 import {preview,online,fetchBytes,chunk,track,stageFiles,filmsIndex,useFolder} from './pages.js';
 import {StreamMovies} from './media/stream.js';
@@ -36,7 +37,7 @@ const labels=['Новая игра','Загрузить игру','Управл�
 let stage='title',worker=null,flags=0,serial=0,ready=false,clipsDone=false,playing=false,hasSlots=false;
 let sound,context,player,muted=false,filmPaused=false,confirm=null,focusAfter='title';
 let choice=0,choices=[],hintTimer=0,progressTimer=0,progress=0;
-let slots={},lastMouse=[320,212],drag=null,voluntaryUnlock=false;
+let slots={},lastMouse=[320,212],restoreLook=false;
 const held=new Map(), downButtons=new Set();
 const pad=new Pad((vk,scan,down,repeat)=>{
  if(!vk){if(down)hot(1);}
@@ -48,7 +49,7 @@ function resize(){
  const wide=innerWidth>innerHeight;
  const x=innerWidth-(pad.visible&&wide?Math.min(312,innerWidth*.426+30):0),y=innerHeight-(pad.visible&&!wide?139:0);
  $('shell').style.top=(y/2)+'px';
- $('shell').style.setProperty('--scale',String(Math.min(x/640,y/514)));
+ $('shell').style.setProperty('--scale',String(Math.min(x/640,y/($('shell').classList.contains('cinema')?282:514))));
 }
 addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);resize();
 function status(s){$('status').textContent=s}
@@ -59,16 +60,33 @@ function hint(s,ms=2700){
 function post(type,obj={}){worker?.postMessage({type,...obj})}
 function emit(event){post('event',{event})}
 function hot(id,a,b){emit({kind:'action',id,a,b})}
-function unlock(){
- if(document.pointerLockElement===main){voluntaryUnlock=true;document.exitPointerLock();}
-}
+const look=createLook(main,{
+ active:()=>stage==='playing'&&Boolean(flags&2),
+ move:(x,y)=>emit({kind:'pointer',relative:true,x,y}),pause,hint
+});
 function release(){
  pad.clear();
  for(const key of [...held.keys()])unpress(key);
  for(const id of [...downButtons])button(id,false);
- drag=null;unlock();
+ look.leave();
 }
+function filmLayout(short=false,cockpit=false,expand=false){
+ const wide=short&&(!cockpit||expand);
+ $('shell').classList.toggle('cinema',wide);
+ $('shell').classList.toggle('window-film',short&&cockpit&&!wide);
+ const button=$('movieFit');
+ button.hidden=!(short&&cockpit);
+ button.title=wide?'Вернуть приборы (F)':'Развернуть ролик (F)';
+ button.setAttribute('aria-label',button.title);
+ button.setAttribute('aria-pressed',String(wide));
+}
+$('movieFit').onclick=()=>{
+ if(stage!=='movie'||$('movieFit').hidden)return;
+ filmLayout(true,true,!$('shell').classList.contains('cinema'));
+ resize();
+};
 function mode(s){
+ if(stage==='movie'&&s!=='movie')filmLayout();
  stage=s;pad.set(s==='playing',flags);resize();
  for(const name of ['title','loading','paused','library','source','question','failure'])$(name).hidden=name!==s;
  $('filmUI').hidden=$('movie').hidden=s!=='movie';
@@ -149,6 +167,7 @@ function pause(){
  }
  if(stage==='paused'){resume();return;}
  if(stage!=='playing')return;
+ restoreLook=look.locked;
  release();post('halt');sound?.pause(true);
  saveButton.disabled=!(flags&128);
  pauseLoad.disabled=!(flags&128) || !hasSlots;
@@ -157,9 +176,11 @@ function pause(){
 }
 function resume(){
  if(!worker||!ready)return;
+ const recapture=stage==='paused'&&restoreLook;
+ restoreLook=false;
  mode('playing');sound?.pause(false);post('go');
  if(pendingCD){sound?.handle(pendingCD);pendingCD=null;}
- if((flags&2)&&!pad.visible)hint('Щёлкните в окне для захвата мыши');
+ if(flags&2)look.enter(pad.visible,recapture);
  updateStatus();
 }
 function updateStatus(){
@@ -220,6 +241,11 @@ $('closeLibrary').onclick=()=>mode('title');
 $('filmUI').onclick=()=>player?.skip();
 async function films(list,kind){
  const token=serial;initAudio();release();sound?.pause(true);
+ player.onFormat=height=>{
+   if(token===serial&&stage==='movie'){
+     filmLayout(height===248,kind==='game');resize();
+   }
+ };
  filmPaused=false;player.pause(false);$('filmpause').hidden=true;
  mode('movie');$('skip').textContent=kind==='gallery'?'Назад  Esc':'Пропустить  Esc';
  let skipped=false;filmError='';
@@ -275,9 +301,9 @@ function frame(m){
     mode('playing');updateStatus();sound?.pause(false);
  }
  if((old&15)!==(flags&15)){pad.set(stage==='playing',flags);resize();}
- if((old&2)&&!(flags&2))unlock();
+ if((old&2)&&!(flags&2))look.leave();
  if((old&1)!==(flags&1))release();
- if((flags&2)&&!(old&2))hint(pad.visible?'Проведите по экрану для обзора':'Щёлкните для обзора мышью   ·   Q / E  Поворот',4200);
+ if((flags&2)&&!(old&2))look.enter(pad.visible);
  if((flags&1024)&&!m.video){
    release();sound?.pause(true);mode('loading');
    const token=serial;
@@ -405,6 +431,7 @@ document.addEventListener('keydown',e=>{
  if(e.target===quality){if(esc)quality.blur();return;}
  if(k==='F10'){e.preventDefault();if(!e.repeat)settings();return;}
  if(stage==='playing'){
+    if(esc && look.locked){e.preventDefault();if(!e.repeat)pause();return;}
     if(k==='F5'&&e.ctrlKey)return;
     if(k==='F12'||k==='Pause'||k==='Backquote'||k==='KeyP'&&!controls.lookup(k,!!(flags&1))){
         e.preventDefault();if(!e.repeat)pause();return;
@@ -414,7 +441,8 @@ document.addEventListener('keydown',e=>{
  }
  if(e.repeat)return;
  if(stage==='movie'){
-    if(k==='KeyP'||k==='F12'||(filmPaused&&k==='Space'))pause();
+    if(k==='KeyF')$('movieFit').click();
+    else if(k==='KeyP'||k==='F12'||(filmPaused&&k==='Space'))pause();
     else if(esc||enter||k==='Space')player.skip();
     else if(k==='KeyM')mute();
     e.preventDefault();return;
@@ -439,40 +467,24 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(held.has(e.code)){e.preventDefault();unpress(e.code)}});
 main.addEventListener('pointerdown',e=>{
  if(stage!=='playing')return;
- e.preventDefault();initAudio();main.focus();
+ main.focus({preventScroll:true});
  lastMouse=point(e);
- if((flags&2)&&!document.pointerLockElement && e.pointerType==='mouse'&&main.requestPointerLock){
-     try{const lock=main.requestPointerLock();lock?.catch(()=>hint('Захват недоступен. Тяните мышь или используйте Q и E.'));}catch{}
-     return;
- }
- if((flags&2)&&e.pointerType==='touch'){drag=lastMouse;return;}
+ // Avoid cancelling the compatibility mousemove stream while firing.
+ if((flags&2)&&look.begin(e)){e.preventDefault();initAudio();return;}
+ if(!(flags&2))e.preventDefault();
+ initAudio();
  if(e.button===0||e.button===2)button(e.button===0?1:2,true);
 });
 document.addEventListener('pointerup',e=>{
- if(stage!=='playing')return;
- if(drag){drag=null;return;}
+ if(stage!=='playing'||((flags&2)&&e.pointerType!=='mouse'))return;
  if(e.button===0||e.button===2)button(e.button===0?1:2,false);
 });
 main.addEventListener('pointermove',e=>{
- if(stage!=='playing')return;
- const now=point(e);
- if(flags&2){
-    if(e.pointerType==='touch'&&!drag)return;
-    const [x,y]=drag?[now[0]-drag[0],now[1]-drag[1]]:[Math.round(e.movementX*.76),Math.round(e.movementY*.76)];
-    if(x||y)emit({kind:'pointer',relative:true,x,y});
-    if(drag)drag=now;
- }else emit({kind:'pointer',relative:false,x:now[0],y:now[1]});
- lastMouse=now;
+ if(stage!=='playing'||(flags&2))return;
+ lastMouse=point(e);
+ emit({kind:'pointer',relative:false,x:lastMouse[0],y:lastMouse[1]});
 });
 $('screen').oncontextmenu=e=>{e.preventDefault();if(stage==='question')respond(false);};
-document.addEventListener('pointerlockchange',()=>{
- if(document.pointerLockElement===main){
-    voluntaryUnlock=false;if(stage!=='playing'||!(flags&2))unlock();else hint('');
- }else{
-    if(!voluntaryUnlock&&stage==='playing'&&(flags&2))pause();
-    voluntaryUnlock=false;
- }
-});
 window.addEventListener('blur',()=>{if(stage==='playing')pause();});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&(stage==='playing'||(stage==='movie'&&!filmPaused)))pause();

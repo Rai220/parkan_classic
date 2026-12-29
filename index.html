@@ -19,7 +19,7 @@ body:after{background:radial-gradient(ellipse at center,#302b4e42,transparent 68
 canvas,#title{image-rendering:pixelated}
 #view{outline:none}
 #view.playing{cursor:none}
-#movie{background:transparent;image-rendering:auto}
+#movie{background:black;image-rendering:auto}
 #title,#loading{background:black var(--title-art,none) no-repeat center/100% 100%}
 .reader{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
 button{border:1px solid #554363;color:#eee7ff;cursor:pointer;background:#24182f;padding:7px 12px;font:inherit}
@@ -84,6 +84,16 @@ h2{font:700 15px Arial,sans-serif;letter-spacing:1px;color:#ffe699;margin:0 0 17
 
 @keyframes prepare{to{background-position:70px 0}}
 @media(prefers-reduced-motion:no-preference){#loading.working #meter{animation:prepare 1.4s linear infinite}}
+
+/* In the ship, the short NAV replaces only the viewport between instruments.
+   The gallery fits that same picture to the window at its original aspect. */
+#shell.window-film #movie{background:transparent}
+#shell.cinema{height:282px}
+#shell.cinema #screen,#shell.cinema #filmUI{height:248px}
+#shell.cinema #movie{top:-62px}
+#shell.cinema #stream{top:0!important}
+#shell.cinema #view{visibility:hidden}
+#tools #movieFit[aria-pressed=true]{color:var(--mint)}
 
 /* Fixed guest coordinates. The host scales this panel with the game. */
 #controls {
@@ -317,11 +327,12 @@ h2{font:700 15px Arial,sans-serif;letter-spacing:1px;color:#ffe699;margin:0 0 17
    <button id="pause" title="Пауза (P)" aria-label="Пауза" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
    <button id="sound" title="Звук (M в меню)" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/><path id="waves" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg></button>
    <button id="keys" title="Управление (F10)" aria-label="Управление"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m2 0h1m2 0h1m2 0h1m2 0h1M5 12h1m2 0h1m2 0h1m2 0h1m2 0h1M7 15h10"/></svg></button>
+   <button id="movieFit" hidden title="Развернуть ролик (F)" aria-label="Развернуть ролик"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="1"/><path d="M9 12H5m2-2-2 2 2 2m8-2h4m-2-2 2 2-2 2"/></svg></button>
    <button id="full" title="Полный экран (Alt+Enter)" aria-label="Полный экран"><svg viewBox="0 0 24 24"><path d="M3 9V4H9M15 4H21V9M21 15V20H15M9 20H3V15"/></svg></button>
   </div>
  </div>
 </main>
 <input id="folder" type="file" webkitdirectory multiple hidden>
 <noscript>Для запуска Parkan нужен JavaScript.</noscript>
-<script src="./app.401e67802b33.js"></script>
+<script src="./app.4d22e53c25ad.js"></script>
 </body></html>
