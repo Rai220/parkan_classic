@@ -66,3 +66,26 @@ async function transaction(base,changes){
 }
 export async function readSlots(){return (await transaction()).slots}
 export function saveSlots(base,changes){return transaction(base,changes)}
+
+// The game's own snapshot lives beside the ten slots under its own key. A quick
+// one (pause, F8, approach) replaces only what its campaign has written or continued.
+// Anything else, such as the previous campaign or another tab, gives way only
+// to a firm one: a minute of play or a return from a sortie.
+export function mayReplace(current,next){
+    return !current||next.firm||current.run===next.run||current.time===next.after;
+}
+export async function snapshot(next){
+    const db=await open();
+    try{
+        return await new Promise((resolve,reject)=>{
+            const tx=db.transaction('saves',next?'readwrite':'readonly');
+            const store=tx.objectStore('saves');
+            const read=store.get('auto');
+            read.onsuccess=()=>{
+                if(next&&mayReplace(read.result,next))store.put({run:next.run,time:Date.now(),files:next.files},'auto');
+            };
+            tx.oncomplete=()=>resolve(read.result);
+            tx.onabort=()=>reject(tx.error||Error('Save transaction aborted'));
+        });
+    }finally{db.close()}
+}

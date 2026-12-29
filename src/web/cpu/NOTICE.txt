@@ -4,5 +4,6 @@ Upstream: https://github.com/AlexAltea/unicorn.js
 Package: https://registry.npmjs.org/@alexaltea/unicorn-js/-/unicorn-js-2.1.4.tgz
 Source used: dist/unicorn_x86.js. The original WebAssembly payload is
 unchanged. Modified JavaScript wrapper (2026-12-29): ES module export,
-base64-packaged standalone WASM, exported heap view, no Node file loader.
+base64-packaged standalone WASM, exported heap view and memory, no Node
+file loader.
 The browser adapter keeps each game's state private to its Worker.

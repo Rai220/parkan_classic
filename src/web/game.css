@@ -1,5 +1,6 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ice:#b4c3e1;--amber:#ffdf76;--mint:#a3f76d}
+html{overscroll-behavior:none}
 body{margin:0;overflow:hidden;background:#030407;color:#e3e5f4;font:14px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 body:before,body:after{content:"";position:fixed;inset:0;pointer-events:none}
 body:before{background-image:radial-gradient(#cec3ff77 .6px,transparent 1px),radial-gradient(#a7d9ff54 .75px,transparent 1px),radial-gradient(#979ec965 .7px,transparent 1px);background-size:109px 131px,173px 149px,79px 167px;background-position:20px 13px,52px 30px,16px 107px}
@@ -61,12 +62,13 @@ h2{font:700 15px Arial,sans-serif;letter-spacing:1px;color:#ffe699;margin:0 0 17
 :fullscreen #shell{box-shadow:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #pad{position:fixed;z-index:3;inset:auto 0 max(8px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left));pointer-events:none}
-#pad div{display:grid;grid-template-columns:repeat(3,min(14.8vw,48px));gap:3px;pointer-events:auto}
+#pad div{display:grid;grid-template-columns:repeat(3,min(14.8vw,var(--key,48px) - 3px));gap:3px;pointer-events:auto}
+@media(pointer:coarse){.plate{position:relative}.plate::before{content:"";position:absolute;inset:-6px -20px}}
 #pad button{font:600 12px Arial,sans-serif;padding:0;touch-action:none;-webkit-touch-callout:none;height:45px;box-shadow:inset 0 1px #7a678444;background:linear-gradient(#291d35,#14111d)}
+#pad .stop{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:44px;height:44px;pointer-events:auto}
 #pad button.down{color:#bfef79;background:#3e324c;border-color:#a88dbe}
 @media(orientation:landscape){
- #pad div{grid-template-columns:repeat(3,min(7.1vw,46px))}
- #pad button{font-size:clamp(10px,1.6vw,12px)}
+ #pad button{font-size:clamp(9px,calc(var(--key,48px)*.25),12px)}
 }
 
 #quality{font:12px system-ui,sans-serif;padding:1px 4px;background:#161320;color:#c9c0d9;border:1px solid #3d374c;border-radius:3px;align-self:center;cursor:pointer}

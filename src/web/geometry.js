@@ -102,26 +102,26 @@ function material(cpu,needle,n,walk){
 
 export function installMeshLoaders(cpu,shortcuts){
     shortcuts.set(walkScanPC,()=>scanCall(cpu,walkScanPC));
-    cpu.hook(0x43908c,()=>crlf(cpu));
-    cpu.hook(0x1072ff3c,()=>crlf(cpu));
-    cpu.hook(0x107097e7,()=>weld(cpu));
-    cpu.hook(0x435c1f,()=>{
+    cpu.assist(0x43908c,()=>crlf(cpu));
+    cpu.assist(0x1072ff3c,()=>crlf(cpu));
+    cpu.assist(0x107097e7,()=>weld(cpu));
+    cpu.assist(0x435c1f,()=>{
         const bp=cpu.reg_read('EBP');
         write(cpu,bp-0x60,material(cpu,bp-0x14,read(cpu,0x4b3488),false));
     });
-    cpu.hook(0x435c8a,()=>{
+    cpu.assist(0x435c8a,()=>{
         const bp=cpu.reg_read('EBP'),n=read(cpu,0x4b3488),key=read(cpu,bp-0x28);
         if(n<2 || n>500)return;
         let i=0;
         while(i<n-1 && read(cpu,0x4aee28+i*4)!==key)i++;
         write(cpu,bp-0x60,i);
     });
-    cpu.hook(0x10708ad9,()=>{
+    cpu.assist(0x10708ad9,()=>{
         const i=material(cpu,cpu.reg_read('ESP')+0x50,cpu.reg_read('EDX'),true);
         if(i)cpu.reg_write('EAX',i);
     });
     for(const [pc,count] of [[0x107219ae,0x10863bc4],[0x10722a0d,0x1085ad0c]]){
-        cpu.hook(pc,()=>{
+        cpu.assist(pc,()=>{
             if(cpu.reg_read('EAX'))return;
             const i=material(cpu,cpu.reg_read('ESP')+0x50,read(cpu,count),true);
             if(i){cpu.reg_write('EAX',i);cpu.reg_write('ESI',i)}

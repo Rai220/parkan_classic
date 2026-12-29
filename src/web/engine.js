@@ -8,19 +8,40 @@ import {scanfPC, scanCall, installMeshLoaders} from './geometry.js';
 import {unpackPC, unpackCall} from './unpack.js';
 import { splitGuestBlocks } from './cpu/segments.js';
 import { createCPU } from "./cpu/index.js";
+import { createAOT } from './aot.js';
 
 const regs = ['EAX','EBX','ECX','EDX','ESI','EDI','EBP','ESP','EIP','FPCW'];
 const text = new TextDecoder();
 const encode = new TextEncoder();
 
 export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trace=false,take}={}) {
-    const cpu=await createCPU();let fast, shortcuts;
+    const cpu=await createCPU();let fast, shortcuts, stops, aot;
+    // The emulator runs everything until the translated modules arrive. That
+    // can be before the start or between any two calls of a running game.
+    async function translate(code){
+        const next=await createAOT(cpu,code,(op,x,y)=>+api.x87(op,x,y));
+        if(stops)attach(next);
+        aot=next;
+    }
+    function attach(next){cpu.setExits([...stops,...next.install()]);}
+    function run(pc){
+        if(!aot)return cpu.emu_start(pc);
+        for(;;){
+            if(aot.has(pc))pc=aot.run(pc);
+            else if(stops.has(pc))return pc;
+            else{
+                pc=cpu.emu_start(pc);
+                aot.emulated(pc);
+                if(!aot.has(pc))return pc;
+            }
+        }
+    }
     const capture=createCapture(cpu,take);
     let api, problem, eip, calls=0, slots={};
     const mem=()=>api.memory;
     const slice=(p,n)=>new Uint8Array(mem().buffer,p>>>0,n);
     const env={
-        pk_map:(a,n)=>cpu.mem_map(a>>>0,n>>>0),
+        pk_map:(a,n)=>{cpu.mem_map(a>>>0,n>>>0);if(stops){fast.remap?.();aot?.remap();}},
         pk_write:(a,p,n)=>cpu.mem_write(a>>>0,slice(p,n)),
         pk_read:(a,p,n)=>cpu.mem_read_into(a>>>0,slice(p,n)),
         pk_getreg:id=>id===8?eip:cpu.reg_read(regs[id]),
@@ -28,13 +49,13 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
         pk_run:p=>{
             if(trace && (++calls%100000===1))console.log('run',calls,p.toString(16),performance.now().toFixed(2));
             try {
-                eip=cpu.emu_start(p>>>0);
+                eip=run(p>>>0);
                 for(;;){
                     const draw=shortcuts.get(eip);
-                    if(draw)eip=cpu.emu_start(draw());
-                    else if(fast.funcs.has(eip))eip=cpu.emu_start(fast.process(eip));
-                    else if(eip===unpackPC)eip=cpu.emu_start(unpackCall(cpu));
-                    else if(eip===scanfPC)eip=cpu.emu_start(scanCall(cpu));
+                    if(draw)eip=run(draw());
+                    else if(fast.funcs.has(eip))eip=run(fast.process(eip));
+                    else if(eip===unpackPC)eip=run(unpackCall(cpu));
+                    else if(eip===scanfPC)eip=run(scanCall(cpu));
                     else break;
                 }
             } catch(e){console.error("cpu",calls,p.toString(16),cpu.reg_read("EIP").toString(16),cpu.reg_read("ESP").toString(16));throw e;}
@@ -50,18 +71,20 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
             installMeshLoaders(cpu,shortcuts);
             fast=raster(cpu);
             installFlight(cpu,fast);
-            cpu.setExits([...exits,...shortcuts.keys(),unpackPC,scanfPC,...fast.funcs.keys()]);
+            stops=new Set([...exits,...shortcuts.keys(),unpackPC,scanfPC,...fast.funcs.keys()]);
+            cpu.setExits(stops);
             for(const [addr,mode] of [[0x10014f52,8],[0x10014f62,16]]){
                 cpu.hook(addr,()=>{
                     const table=cpu.reg_read('ECX');
                     if(table && new DataView(cpu.mem_read(table+4,4).buffer).getUint32(0,true)===0)cpu.mem_write(table+4,[mode,0,0,0]);
                 });
             }
+            if(aot)try{attach(aot)}catch(e){console.warn(e);aot=null;}
         },
         report:(kind,p,n)=>{
             const s=text.decode(slice(p,n));
             if(kind===0)problem=s;
-            if(kind===4){save(slots);slots={};}
+            if(kind===4||kind===6){save(slots,kind===6);slots={};}
             else report(kind,s);
         },
         put_slot:(p,n,buf,len)=>{slots[text.decode(slice(p,n))]=slice(buf,len).slice();},
@@ -77,7 +100,7 @@ export async function engine(wasm,{report=()=>{},save=()=>{},sound=()=>({}),trac
         return result;
     }
     return {
-        cpu,call,mem,capture,stats:()=>fast.stats(),
+        cpu,call,mem,capture,translate,translated:()=>!!aot,stats:()=>fast.stats(),
         add(name,bytes){
             const key=encode.encode(name.toUpperCase());
             const n=key.length+bytes.length, dest=slice(api.stage(n),n);

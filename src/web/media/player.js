@@ -5,7 +5,7 @@ const clampVolume = v => Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
 const check = (value, what) => { if (!value) throw Error("NAV: " + what); };
 
 async function compileDecoder(source) {
-  const data = await source;
+  const data = await (typeof source === "function" ? source() : source);
   if (data instanceof WebAssembly.Module) return data;
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return WebAssembly.compile(data);
   const res = await fetch(data ?? new URL("./nav.wasm", import.meta.url));
@@ -117,13 +117,20 @@ export class Movies {
     canvas.height = HEIGHT;
     this.draw = canvas.getContext("2d", {alpha: true});
     this.read = read;
-    this.context = context;
+    this.context = null;
     this.decoder = decoder;
     this.active = null;
     this.paused = false;
-    this.gain = context?.createGain();
-    if (this.gain) this.gain.connect(context.destination);
-    this.setVolume(volume);
+    this.volume = volume;
+    this.attach(context);
+  }
+  // The page can create the player before a click unlocks its sound.
+  attach(context) {
+    if (!context || this.context) return;
+    this.context = context;
+    this.gain = context.createGain();
+    this.gain.connect(context.destination);
+    this.setVolume(this.volume);
   }
 
   get playing() { return this.active !== null; }

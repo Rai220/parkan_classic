@@ -1,7 +1,9 @@
 // Keep one compressed CD track, letting the browser decode ahead as needed.
+// The source is either the file or its address. With an address the music
+// starts after the first kilobytes instead of the whole download.
 // Route it through the same gain nodes as the AudioBuffer fallback, never
 // through a separate output. A late play rejection must not undo a pause.
-export function openTrack(context, destination, bytes, onEnd, onFallback) {
+export function openTrack(context, destination, source, onEnd, onFallback) {
   if (!context.createMediaElementSource || !globalThis.Audio || !globalThis.URL?.createObjectURL) return null;
   let media, node, url, blob;
   try {
@@ -17,6 +19,7 @@ export function openTrack(context, destination, bytes, onEnd, onFallback) {
     resume() {
       if (disposed || playing) return;
       playing = true;
+      if (!url) media.preload = 'auto';
       const token = ++request;
       const reject = () => {
         if (!disposed && playing && token === request) fallback();
@@ -29,6 +32,8 @@ export function openTrack(context, destination, bytes, onEnd, onFallback) {
       playing = false;
       request++;
       media.pause();
+      // Leave the link to the movie or to the archives.
+      if (!url) media.preload = 'none';
     },
     dispose() {
       if (disposed) return;
@@ -36,11 +41,9 @@ export function openTrack(context, destination, bytes, onEnd, onFallback) {
       media.onended = media.onerror = null;
       voice.pause();
       node?.disconnect();
-      if (url) {
-        media.removeAttribute('src');
-        media.load();
-        URL.revokeObjectURL(url);
-      }
+      media.removeAttribute('src');
+      media.load();
+      if (url) URL.revokeObjectURL(url);
       blob = null;
     }
   };
@@ -53,9 +56,11 @@ export function openTrack(context, destination, bytes, onEnd, onFallback) {
   try {
     node = context.createMediaElementSource(media);
     node.connect(destination);
-    blob = new Blob([bytes], {type: 'audio/ogg'});
-    url = URL.createObjectURL(blob);
-    media.preload = 'metadata';
+    if (typeof source !== 'string') {
+      blob = new Blob([source], {type: 'audio/ogg'});
+      url = URL.createObjectURL(blob);
+    }
+    media.preload = url ? 'metadata' : 'auto';
     media.onended = () => {
       if (!disposed && media.ended && !media.loop) {
         voice.dispose();
@@ -63,7 +68,7 @@ export function openTrack(context, destination, bytes, onEnd, onFallback) {
       }
     };
     media.onerror = fallback;
-    media.src = url;
+    media.src = url ?? source;
     return voice;
   } catch {
     voice.dispose();

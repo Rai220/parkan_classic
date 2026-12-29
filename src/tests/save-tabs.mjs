@@ -25,7 +25,7 @@ async function tab(site=url){
 }
 async function start(p){
     await p.bringToFront();
-    await p.locator('#mainmenu .plate').first().click();
+    await p.locator('#mainmenu').getByText('Новая игра').click();
     await p.locator('#movie').waitFor({state:'visible'});
     await p.keyboard.press('Escape');
     await p.waitForFunction(()=>+document.querySelector('#view').dataset.tick>=74);
@@ -87,7 +87,7 @@ try{
         present(original,0);
         await old.close();
         const upgraded=await tab();
-        await upgraded.locator('#mainmenu button').nth(1).click();
+        await upgraded.locator('#mainmenu').getByText('Загрузить игру').click();
         await mode(upgraded,'slots');
         await clickSlot(upgraded,0);
         await mode(upgraded,'flight');
@@ -127,7 +127,7 @@ try{
     assert.deepEqual(slot(three,first+1),slot(two,first+1));
     if(first)assert.deepEqual(slot(three,0),slot(one,0));
     await a.reload();
-    await a.locator('#mainmenu button').nth(1).click();
+    await a.locator('#mainmenu').getByText('Загрузить игру').click();
     await mode(a,'slots');
     await clickSlot(a,first+1);
     await mode(a,'flight');

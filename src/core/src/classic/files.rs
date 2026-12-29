@@ -43,10 +43,7 @@ impl Game {
                 if let Some(archive) = self.archives.get(&k) {
                     ensure!(q == 0 && w == 0 && z == 0, "unexpected partial view");
                     let addr = self.allocate(archive.size, false)?;
-                    self.archives
-                        .get_mut(&k)
-                        .unwrap()
-                        .mount(&self.cpu, addr, &self.files[&k])?;
+                    self.archives.get_mut(&k).unwrap().mount(&self.cpu, addr)?;
                     return Ok((5, addr));
                 }
                 let n = if q == 0 {

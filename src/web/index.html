@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Parkan">
 <meta name="theme-color" content="#030408"><meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNSIgZmlsbD0iIzEwMGUxOCIvPjxwYXRoIGQ9Ik00IDVoMTdsNyA3LTcgN2gtOHY4SDdWOHpNMTMgMTB2NGg3bDItMi0yLTJ6IiBmaWxsPSIjYzNlZGZjIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiLz48cGF0aCBkPSJNMTYgMjNoMTF2M0gxNnoiIGZpbGw9IiNlZDQzMzUiLz48L3N2Zz4=">
 <title>Parkan · Хроника Империи</title>
@@ -52,5 +54,24 @@
 </main>
 <input id="folder" type="file" webkitdirectory multiple hidden>
 <noscript>Для запуска Parkan нужен JavaScript.</noscript>
+<script>
+// Plain ES5, because an old browser cannot even parse the game bundle.
+(function(){
+ function $(id){return document.getElementById(id)}
+ function fail(text){
+  window.unsupported=true;$('title').hidden=true;$('loading').hidden=false;
+  $('phase').textContent='Не удалось запустить игру';$('detail').textContent=text;
+ }
+ window.addEventListener('error',function(e){
+  if(e.target&&e.target.tagName==='SCRIPT'&&/app\./.test(e.target.src))fail('Файлы игры не загрузились. Проверьте подключение и обновите страницу.');
+ },true);
+ if(typeof WebAssembly!=='object')return fail('В браузере выключен WebAssembly. На iPhone и iPad отключите для этого сайта режим блокировки.');
+ var ok=false;
+ // Bulk memory, reference types and the rest of what the modules need
+ // shipped by the time this long table index became valid.
+ try{ok=Array.prototype.at&&window.AbortSignal&&window.Worker&&WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,4,4,1,112,0,0,10,13,1,11,0,65,0,17,0,128,128,128,128,0,11]))}catch(e){}
+ if(!ok)fail('Обновите браузер. Нужен Chrome, Edge или Яндекс Браузер на Chromium 96, Firefox 90, Safari или iOS 15.4 и новее.');
+})();
+</script>
 <script>/*GAME*/</script>
 </body></html>

@@ -14,7 +14,7 @@
 //! Save files are staged before boot and exported to IndexedDB after a completed guest operation.
 
 use super::Game;
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use std::collections::HashMap;
 
 const SLOTS: usize = 10;
@@ -23,6 +23,9 @@ const LABEL: &str = "GAMENAME.DBN";
 const DBN_SIZE: usize = 0x33fac;
 const RECORD: usize = 26 * 4;
 const ROOT: &str = r"C:\PARKAN";
+/// The host's own snapshot. The guest cannot address this directory.
+const AUTO: &str = "AUTO.SAV/";
+const CAMPAIGN: u32 = 0x469c00;
 type Files = HashMap<String, Vec<u8>>;
 
 #[derive(Default)]
@@ -30,6 +33,8 @@ pub(super) struct State {
     cwd: Option<usize>,
     created: [bool; SLOTS],
     searches: HashMap<u32, std::vec::IntoIter<Entry>>,
+    // The player's slots while the snapshot is being opened.
+    aside: Option<Files>,
 }
 
 fn slot_name(n: usize) -> String {
@@ -198,6 +203,67 @@ impl Game {
         for n in 0..SLOTS {
             self.saves.created[n] = State::present(&self.files, n);
         }
+    }
+
+    /// 00406440 writes one block of guest memory and the active inventories.
+    /// Copy the same bytes between two ticks, without running any guest code.
+    /// The two states that the original save handler first has to unwind
+    /// (automatic flight, a closing display) are left to the next attempt.
+    pub(super) fn autosave(&mut self) -> Result<bool> {
+        if self.state()? & 128 == 0 || self.get(0x49e420)? & 255 != 0 || self.get(0x49db90)? == 100
+        {
+            return Ok(false);
+        }
+        let seconds = self.get(0x498164)?;
+        let label = format!("AUTO {}:{:02}", seconds / 3600, seconds / 60 % 60);
+        let put = |leaf: &str, v: &[u8]| {
+            let k = format!("{AUTO}{leaf}");
+            unsafe { crate::put_slot(k.as_ptr(), k.len(), v.as_ptr(), v.len()) }
+        };
+        put(SECTOR, &self.read(CAMPAIGN, DBN_SIZE)?);
+        put(LABEL, label.as_bytes());
+        for (k, v) in self.files.iter().filter(|(k, _)| inventory(k)) {
+            put(k, v);
+        }
+        crate::send(6, "");
+        Ok(true)
+    }
+
+    /// Load the snapshot through the original slot browser. It takes the
+    /// place of the first slot for this, and the player's ten slots come
+    /// back before the guest can write anything. Like boot, returns false
+    /// while a library record is missing.
+    pub fn open_autosave(&mut self) -> Result<bool> {
+        if self.saves.aside.is_none() {
+            let (auto, slots): (Files, Files) = self
+                .files
+                .extract_if(|k, _| k.contains(".SAV/"))
+                .partition(|(k, _)| k.starts_with(AUTO));
+            let first = slot_name(0) + "/";
+            for (k, v) in auto {
+                self.files.insert(k.replacen(AUTO, &first, 1), v);
+            }
+            self.saves.aside = Some(slots);
+        }
+        if self.slot_step < 90 {
+            if !self.open_load_slots()? {
+                return Ok(false);
+            }
+            self.menu_click(320, 120);
+            self.slot_step = 90;
+        }
+        while self.pending.is_some() && self.slot_step < 98 {
+            self.slot_step += !self.awaiting_library as u32;
+            self.tick()?;
+            if self.awaiting_library {
+                return Ok(false);
+            }
+        }
+        ensure!(self.pending.is_none(), "autosave not loaded");
+        let slots = self.saves.aside.take().unwrap_or_default();
+        self.replace_saves(slots);
+        self.dirty_slots = 0;
+        Ok(true)
     }
 
     /// Also handles the two directory operations and relative DeleteFileA.

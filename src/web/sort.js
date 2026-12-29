@@ -3,7 +3,7 @@
 // final verification pass and installs the sorted index. Preserve raw byte
 // ordering and stability for duplicate, null-terminated 12-byte filenames.
 export function installArchiveSort(cpu) {
-    cpu.hook(0x1000c72b,()=>{
+    cpu.assist(0x1000c72b,()=>{
         const n=cpu.reg_read('EDI');
         if(n<24 || n>65535)return;
         const names=cpu.reg_read('ESI')+0x38;

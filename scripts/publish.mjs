@@ -11,7 +11,7 @@ if(!token || !/^[a-zA-Z0-9_-]{43}$/.test(token))throw Error('A release key is re
 const key=Buffer.from(token,'base64url');
 const db=JSON.parse(readFileSync('src/inventory.json','utf8'));
 const ids=new Set([...Object.values(db.art),...Object.values(db.audio),
- ...[...db.boot,...db.walk,...db.cabin,...Object.values(db.films)].flatMap(g=>g.parts)]);
+ ...[db.code,...db.boot,...db.cabin,...db.packs,...Object.values(db.films)].flatMap(g=>g.parts??[])]);
 const html=readFileSync('index.html','utf8');
 const app=html.match(/src="\.\/(app\.[a-f0-9]{12}\.js)"/)?.[1];
 if(!app)throw Error('Missing application');

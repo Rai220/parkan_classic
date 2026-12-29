@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mergeSlots} from '../web/saves.js';
+import {mergeSlots,mayReplace} from '../web/saves.js';
 
 function slot(n,value,inventory){
     const root='GAME'+n+'.SAV/';
@@ -34,4 +34,13 @@ test('reject incomplete slot updates before persisting any data',()=>{
        {...slot(0,1),'GAME0.SAV/STARSEC.DBN':new Uint8Array(1)}]){
         assert.throws(()=>mergeSlots({},{},change));
     }
+});
+test('a quick autosave keeps the snapshot of another campaign or tab',()=>{
+    const old={run:.1,time:5};
+    assert.ok(mayReplace(undefined,{run:.2,after:0}));
+    assert.ok(!mayReplace(old,{run:.2,after:0}));
+    assert.ok(mayReplace(old,{run:.2,after:0,firm:true}));
+    assert.ok(mayReplace(old,{run:.1,after:0}));
+    assert.ok(mayReplace(old,{run:.2,after:5}));
+    assert.ok(!mayReplace({run:.1,time:6},{run:.2,after:5}));
 });

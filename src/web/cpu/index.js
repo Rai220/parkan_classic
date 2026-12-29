@@ -8,7 +8,7 @@ export async function createCPU({wasm}={}) {
     const engine = U.getValue(uc.handle_ptr,"*");
     const cell = U._malloc(8);
     const regions = [], callbacks = [];
-    const exits = new Map();
+    const exits = new Map(), hooks = new Map();
     let last, closed=false;
     function check(status,stage) {
         if(status) throw new Error(stage+": "+U.strerror(status));
@@ -31,9 +31,29 @@ export async function createCPU({wasm}={}) {
         }
         throw new RangeError('Guest memory 0x'+addr.toString(16)+' + '+size);
     }
+    // Host address of the general registers. Unicorn keeps each in 64 bits, in
+    // the order EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI.
+    function registers() {
+        const names=['EAX','ECX','EDX','EBX','ESP','EBP','ESI','EDI'];
+        const before=names.map(k=>cpu.reg_read(k)), marks=names.map((_,i)=>0x5ac30f11+i*0x01230457);
+        const write=values=>names.forEach((k,i)=>cpu.reg_write(k,values[i]));
+        const words=new Uint32Array(U.HEAPU8.buffer);
+        const matches=(at,values)=>values.every((n,i)=>words[at+2*i]===n);
+        write(marks);
+        let at=words.indexOf(marks[0]);
+        while(at>=0 && !matches(at,marks))at=words.indexOf(marks[0],at+1);
+        write(before);
+        if(at<0 || !matches(at,before))throw new Error('CPU registers not found');
+        return at*4;
+    }
     const cpu={
+        registers,hooks,memory:U.wasmMemory,malloc:n=>U._malloc(n),
         getHeap(){return U.HEAPU8;},
         translate,
+        find(addr) {
+            const m=regions.find(m=>addr>=m.start && addr<m.stop);
+            return m?m.base+addr:-1;
+        },
         mem_map(addr,size,perms=U.PROT_ALL) {
             addr=Number(addr)>>>0; size=Number(size);
             if(closed || !size || size%4096 || addr%4096 || addr+size>0x100000000)
@@ -73,11 +93,23 @@ export async function createCPU({wasm}={}) {
             check(U._uc_reg_read(engine,reg(k),cell),'read register');
             return U.getValue(cell,'i32')>>>0;
         },
+        // Run fn before the instruction at addr. It may read and change the
+        // guest memory and the eight general registers. The translated modules
+        // call it too, see web/aot.js. Run tools/aot.py after adding a hook.
         hook(addr,fn) {
             const pc=Number(addr)>>>0;
-            const h=uc.hook_add(U.HOOK_CODE,(_cpu,address,length)=>fn(cpu,Number(address),length),null,pc,pc);
-            callbacks.push(h);
-            return h;
+            if(cpu.translated && !cpu.translated.has(pc))
+                throw new Error('No translated hook at 0x'+pc.toString(16));
+            if(hooks.has(pc)){hooks.get(pc).push(fn);return;}
+            hooks.set(pc,[fn]);
+            cpu.assist(pc,()=>cpu.fire(pc));
+        },
+        fire(pc) {for(const fn of hooks.get(pc)??[])fn(cpu);},
+        // A hook that only saves the emulator work. The guest state afterwards
+        // is the same without it, so the translated modules leave it out.
+        assist(addr,fn) {
+            const pc=Number(addr)>>>0;
+            callbacks.push(uc.hook_add(U.HOOK_CODE,()=>fn(cpu),null,pc,pc));
         },
         // This WASM build omits uc_ctl. In the private guest copy only,
         // place UD2 at each host stub. Unicorn leaves EIP at that address.

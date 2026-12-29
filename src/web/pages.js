@@ -1,35 +1,60 @@
 // Published assets are staged separately from the encrypted source archive.
 // A local checkout can still run with a selected folder or a preview link.
+import {gunzip} from './compat.js';
 import manifest from './manifest.json';
 const data=__INVENTORY__;
 export const filmsIndex=data.films;
 let key, published=false;
 export const online=()=>published||!!key;
 export function useFolder(){published=false;key=null}
-export async function fetchBytes(url,signal){
- for(let n=0;n<3;n++){
-    const controller=new AbortController();
-    const abort=()=>controller.abort();
+// Give up on a connection that stays silent, not on a slow one: four lanes
+// of a 1 Mbit/s line need about a minute for their first archive parts.
+const SILENCE=20000;
+async function download(url,cache,signal,alive,priority){
+ const controller=new AbortController(),abort=()=>controller.abort();
+ signal?.addEventListener('abort',abort,{once:true});
+ let timer=setTimeout(abort,SILENCE);
+ try{
+    const res=await fetch(url,{signal:controller.signal,cache,priority,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!res.ok)throw Object.assign(Error('HTTP '+res.status),{missing:res.status===404});
+    const blocks=[];
+    for(const reader=res.body.getReader();;){
+       const {done,value}=await reader.read();
+       if(done)break;
+       blocks.push(value);alive?.();
+       clearTimeout(timer);timer=setTimeout(abort,SILENCE);
+    }
+    return new Uint8Array(await new Blob(blocks).arrayBuffer());
+ }finally{
+    clearTimeout(timer);signal?.removeEventListener('abort',abort);
+ }
+}
+// A restored connection or a cancelled session ends the pause at once.
+function rest(ms,signal){
+ return new Promise(done=>{
+    const next=()=>{clearTimeout(timer);removeEventListener('online',next);signal?.removeEventListener('abort',next);done()};
+    const timer=setTimeout(next,ms);
+    addEventListener('online',next);signal?.addEventListener('abort',next);
+ });
+}
+// A caller that passes alive() can wait for as long as it takes and is told
+// about every received piece. Only a missing file is final for it: another
+// version of the site was published.
+export async function fetchBytes(url,signal,alive,priority='auto'){
+ for(let n=0;;n++){
     signal?.throwIfAborted();
-    signal?.addEventListener('abort',abort,{once:true});
-    const timeout=setTimeout(abort,45000);
-    try{
-       const res=await fetch(url,{signal:controller.signal,cache:n?'reload':'force-cache',credentials:'omit',referrerPolicy:'no-referrer'});
-       if(!res.ok)throw Error('HTTP '+res.status);
-       return new Uint8Array(await res.arrayBuffer());
-    }catch(e){
+    try{return await download(url,n?'reload':'force-cache',signal,alive,priority)}
+    catch(e){
        signal?.throwIfAborted();
-       if(n===2)throw Error('Не удалось загрузить данные. Проверьте подключение к сети и повторите попытку. '+e.message);
-       await new Promise(done=>setTimeout(done,400*2**n));
-    }finally{
-       clearTimeout(timeout);signal?.removeEventListener('abort',abort);
+       if(e.missing?n>1:!alive&&n>4)throw Error('Не удалось загрузить данные. Проверьте подключение к сети и повторите попытку. '+e.message);
+       await rest(Math.min(400*2**n,1500),signal);
     }
  }
 }
-export async function chunk(id,signal){
+export async function chunk(id,signal,alive,priority){
  if(!online()||!id)throw Error('Фрагмент недоступен');
- if(published)return fetchBytes('./play/'+id+'.bin',signal);
- const src=await fetchBytes('./data/'+id+'.bin',signal);
+ if(published)return fetchBytes('./play/'+id+'.bin',signal,alive,priority);
+ const src=await fetchBytes('./data/'+id+'.bin',signal,alive,priority);
  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:src.subarray(0,12)},key,src.subarray(12));
  return new Uint8Array(raw);
 }
@@ -63,47 +88,88 @@ export async function openGame(){
    throw Error('Не удалось открыть предварительную версию. Проверьте, что ссылка скопирована целиком.');
  }
 }
-export const track=(name,signal)=>chunk(data.audio[name.toUpperCase()],signal);
-export async function stageFiles(stage,vm,signal,progress,vmReady,filter=()=>true){
- const groups=data[stage].filter(g=>filter(g.names[0]));
- if(!groups.length)return;
- const total=groups.reduce((sum,g)=>sum+g.size,0);
+// Every file name contains a hash. After a release the names known to an open
+// page are gone from the server, only a reload can get the new ones.
+export async function outdated(){
+ try{
+   const own=document.querySelector('script[src*="app."]').getAttribute('src');
+   const res=await fetch(location.pathname,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+   const page=await res.text();
+   return res.ok&&/src="\.\/app\.[0-9a-f]+\.js"/.test(page)&&!page.includes(own);
+ }catch{return false}
+}
+export const track=(name,signal)=>chunk(data.audio[name.toUpperCase()],signal,()=>{});
+// The audio element can play a published track while it arrives.
+export const trackLink=name=>published?'./play/'+data.audio[name.toUpperCase()]+'.bin':'';
+// A group is a bundle of small files or one pack of a large library. The
+// tables refer to packs by number.
+const group=g=>data.packs[g]??g;
+export const stages=data;
+export const level=name=>data.levels[name]??[[],[]];
+// Packs that contain a record the game has asked for, or the whole library.
+export function packsFor(name,start,size){
+ const hit=({at})=>start===undefined||at.some((from,i)=>i%2===0&&from<start+size&&at[i+1]>start);
+ return data.packs.filter(g=>g.names[0]===name&&hit(g));
+}
+const sessions=new WeakMap();
+// Spare downloads start nothing new while the player waits for something. The
+// movie on screen limits the lanes of all archive downloads.
+let urgent=0,open=Infinity;
+const resting=[], wake=()=>{for(const go of resting.splice(0))go()};
+export function share(lanes){open=lanes;wake();}
+export async function stageFiles(list,vm,signal,{progress=()=>{},ready,alive,spare=false}={}){
+ let started=sessions.get(vm);
+ if(!started)sessions.set(vm,started=new Map());
+ const queue=[...new Set(list.map(group))].filter(g=>started.get(g)!==true);
+ const total=queue.reduce((sum,g)=>sum+g.size,0);
  let done=0;
- // Keep at most one compressed archive and its result per decoding lane.
- // A bounded pool multiplexes downloads without starving the current movie.
- const queue=groups.slice().sort((a,b)=>b.size-a.size);
- const jobs=queue.map(g=>({...g,blocks:[],left:g.parts.length}));
- const parts=jobs.flatMap(g=>g.parts.map((id,i)=>({id,i,g})));
- async function lane(){
-   while(parts.length){
-      const {id,i,g}=parts.shift();
-      const block=await chunk(id,signal);
-      signal.throwIfAborted();
-      g.blocks[i]=block;
-      done+=block.byteLength;
-      progress(done,total);
-      if(--g.left)continue;
-      const stream=new Blob(g.blocks).stream().pipeThrough(new DecompressionStream('gzip'));
-      g.blocks=[];
-      const raw=new Uint8Array(await new Response(stream).arrayBuffer());
-      // Decompression and worker initialization can overlap. Only the
-      // transfer into the emulated filesystem needs a ready worker.
-      if(vmReady)await vmReady;
-      if(g.partial){
-         signal.throwIfAborted();
-         const name=g.names[0]+'.PART';
-         vm.postMessage({type:'file',name,bytes:raw},[raw.buffer]);
-         continue;
-      }
-      let p=0;
-      for(const name of g.names){
-         signal.throwIfAborted();
-         const end=p+manifest[name].size;
-         if(end>raw.length)throw Error('Неполные данные '+name);
-         const bytes=g.names.length===1?raw:raw.slice(p,end);
-         vm.postMessage({type:'file',name,bytes},[bytes.buffer]);p=end;
-      }
+ async function load(g){
+   const blocks=[];
+   for(const id of g.parts)blocks.push(await chunk(id,signal,alive,spare?'low':'auto'));
+   const raw=await gunzip(blocks);
+   // Decompression and worker initialization can overlap. Only the
+   // transfer into the emulated filesystem needs a ready worker.
+   if(ready)await ready;
+   signal.throwIfAborted();
+   if(g===data.code){
+      vm.postMessage({type:'code',bytes:raw},[raw.buffer]);
+      return;
+   }
+   if(g.partial){
+      vm.postMessage({type:'file',name:g.names[0]+'.PART',bytes:raw},[raw.buffer]);
+      return;
+   }
+   let p=0;
+   for(const name of g.names){
+      const end=p+manifest[name].size;
+      if(end>raw.length)throw Error('Неполные данные '+name);
+      const bytes=raw.slice(p,end);
+      vm.postMessage({type:'file',name,bytes},[bytes.buffer]);p=end;
    }
  }
- await Promise.all(Array.from({length:stage==='boot'?3:4},lane));
+ // A bounded pool multiplexes downloads and yields to the current movie.
+ // Two callers that need the same group share one request.
+ async function lane(_,n){
+   while(queue.length){
+      if(n>=open||spare&&urgent){await new Promise(go=>resting.push(go));continue;}
+      const g=queue.shift();
+      let job=started.get(g);
+      if(!job){
+         job=load(g);
+         // The game also runs without the translated modules.
+         if(g===data.code)job=job.catch(e=>{signal.aborted||console.warn(e)});
+         started.set(g,job);
+         job.then(()=>started.set(g,true),()=>started.delete(g));
+      }
+      await job;
+      done+=g.size;
+      progress(done,total);
+   }
+   wake();
+ }
+ if(!spare)urgent++;
+ try{await Promise.all(Array.from({length:Math.min(spare?2:4,queue.length)},lane));}
+ finally{
+   if(!spare&&!--urgent)wake();
+ }
 }

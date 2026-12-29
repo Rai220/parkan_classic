@@ -20,6 +20,7 @@ fn send(kind: u32, s: &str) {
 struct Session {
     staging: Vec<u8>,
     files: HashMap<String, Vec<u8>>,
+    parts: Vec<(String, Vec<u8>)>,
     game: Option<Game>,
     rgba: Vec<u32>,
 }
@@ -54,6 +55,8 @@ pub extern "C" fn add_file(name: usize) -> u32 {
             && !key.contains(".SAV/")
         {
             g.supply(key, bytes)?;
+        } else if key.ends_with(".PART") {
+            s.parts.push((key, bytes));
         } else {
             s.files.insert(key, bytes);
         }
@@ -71,17 +74,31 @@ pub extern "C" fn replace_saves() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn start(seed: u32, load: u32) -> u32 {
     std::panic::set_hook(Box::new(|p| send(0, &p.to_string())));
-    run(|s| {
-        let mut g = Game::new(std::mem::take(&mut s.files), seed)?;
-        send(1, "modules");
-        g.boot()?;
-        g.videos.clear();
-        if load != 0 {
-            g.open_load_slots()?;
+    let created = run(|s| {
+        let mut game = Game::new(std::mem::take(&mut s.files), seed)?;
+        for (key, bytes) in std::mem::take(&mut s.parts) {
+            game.supply(key, bytes)?;
         }
+        s.game = Some(game);
         s.rgba = vec![0; 640 * 480];
-        s.game = Some(g);
+        send(1, "modules");
         Ok(0)
+    });
+    if created == 0 { boot(load) } else { created }
+}
+/// Boots the game. Then 1 opens the saved-game browser, 2 the snapshot.
+/// Returns 1 if a library record is missing (see report 5). Supply it and
+/// repeat the call.
+#[unsafe(no_mangle)]
+pub extern "C" fn boot(load: u32) -> u32 {
+    game(|g| {
+        let done = g.boot()?
+            && match load {
+                0 => true,
+                2 => g.open_autosave()?,
+                _ => g.open_load_slots()?,
+            };
+        Ok(!done as u32)
     })
 }
 fn game(f: impl FnOnce(&mut Game) -> Result<u32>) -> u32 {
@@ -109,6 +126,17 @@ pub extern "C" fn action(cmd: u32, a: u32, b: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn state() -> u32 {
     game(Game::state)
+}
+/// FSIN, FCOS and FPATAN for web/aot.js. The Rust library and the CPU emulator
+/// both use the musl algorithms, so the results are the same to the last bit.
+#[unsafe(no_mangle)]
+pub extern "C" fn x87(op: u32, x: f64, y: f64) -> f64 {
+    match op {
+        1 | 2 if x.abs() > 9223372036854775808.0 => x,
+        1 => x.sin(),
+        2 => x.cos(),
+        _ => x.atan2(y),
+    }
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn pixels(cursor: u32) -> u32 {

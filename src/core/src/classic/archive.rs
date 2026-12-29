@@ -1,16 +1,20 @@
-// The ship needs only a small subset of four large NGI libraries. Preserve
+// A level needs only a small subset of the large NGI libraries. Preserve
 // both resource IDs and byte offsets. Each mounted view reserves the same
-// guest address range as before, but copies only the supplied spans.
+// guest address range as before, but copies only the supplied spans. More
+// spans can arrive at any time until the library is complete.
 use super::*;
 use std::ops::Range;
 
+#[derive(Default)]
 pub(super) struct Archive {
     pub size: u32,
-    spans: Vec<(Range<u32>, Range<usize>)>,
+    spans: Vec<(u32, Vec<u8>)>,
+    // Merged and sorted. Neighbouring resources may share a byte.
+    known: Vec<Range<u32>>,
     pub views: Vec<u32>,
 }
 impl Archive {
-    fn read(bytes: &[u8]) -> Result<Self> {
+    fn add(&mut self, cpu: &Cpu, bytes: &[u8]) -> Result<()> {
         let field = |pos: usize| -> Result<u32> {
             Ok(u32::from_le_bytes(
                 bytes
@@ -22,44 +26,45 @@ impl Archive {
         let size = field(0)?;
         let count = field(4)?;
         ensure!(
-            (64..=32 * 1024 * 1024).contains(&size) && (1..4096).contains(&count),
+            (64..=32 * 1024 * 1024).contains(&size)
+                && (1..4096).contains(&count)
+                && (self.size == 0 || self.size == size),
             "bad archive size"
         );
-        let mut spans = Vec::new();
-        let (mut pos, mut last) = (8, 0);
+        let mut pos = 8;
         for _ in 0..count {
             let start = field(pos)?;
             let n = field(pos + 4)?;
             ensure!(
-                start >= last && start < size && n > 0 && n <= size - start,
+                start < size && n > 0 && n <= size - start,
                 "bad archive span"
             );
-            last = start + n;
             pos += 8;
-            let end = pos + n as usize;
-            ensure!(end <= bytes.len(), "truncated archive span");
-            spans.push((start..last, pos..end));
-            pos = end;
+            let data = bytes
+                .get(pos..pos + n as usize)
+                .context("truncated archive span")?;
+            pos += n as usize;
+            for addr in &self.views {
+                cpu.mem_write((addr + start) as u64, data)?;
+            }
+            self.spans.push((start, data.to_vec()));
+            self.known.push(start..start + n);
         }
-        ensure!(
-            pos == bytes.len() && spans[0].0.start == 0 && spans[0].0.end >= 32 && last == size,
-            "incomplete archive index"
-        );
-        let dir = spans[0].1.start;
-        let count = u16::from_le_bytes([bytes[dir + 4], bytes[dir + 5]]) as u32;
-        ensure!(
-            spans[0].0.end >= 32 + count * 32,
-            "truncated library directory"
-        );
-        Ok(Self {
-            size,
-            spans,
-            views: Vec::new(),
-        })
+        ensure!(pos == bytes.len(), "incomplete archive index");
+        self.size = size;
+        self.known.sort_by_key(|r| r.start);
+        self.known.dedup_by(|b, a| {
+            let joined = b.start <= a.end;
+            if joined {
+                a.end = a.end.max(b.end);
+            }
+            joined
+        });
+        Ok(())
     }
-    pub fn mount(&mut self, cpu: &Cpu, addr: u32, bytes: &[u8]) -> Result<()> {
-        for (r, source) in &self.spans {
-            cpu.mem_write((addr + r.start) as u64, &bytes[source.clone()])?;
+    pub fn mount(&mut self, cpu: &Cpu, addr: u32) -> Result<()> {
+        for (start, data) in &self.spans {
+            cpu.mem_write((addr + start) as u64, data)?;
         }
         self.views.push(addr);
         Ok(())
@@ -68,47 +73,44 @@ impl Archive {
         let Some(end) = start.checked_add(size) else {
             return false;
         };
-        size == 0
-            || self
-                .spans
-                .iter()
-                .any(|(r, _)| r.start <= start && end <= r.end)
+        size == 0 || self.known.iter().any(|r| r.start <= start && end <= r.end)
     }
-    fn expand(&self, cpu: &Cpu, bytes: &[u8], partial: &[u8]) -> Result<()> {
-        ensure!(bytes.len() == self.size as usize, "wrong library length");
-        let mut prev = 0;
-        for (r, src) in &self.spans {
-            let start = r.start as usize;
-            ensure!(
-                bytes[start..r.end as usize] == partial[src.clone()],
-                "library version changed"
-            );
-            // Do not overwrite already-loaded records that the game uses.
-            for addr in &self.views {
-                if prev < start {
-                    cpu.mem_write(*addr as u64 + prev as u64, &bytes[prev..start])?;
-                }
-            }
-            prev = r.end as usize;
+    // The game can open a library as soon as its directory is present.
+    fn directory(&self) -> bool {
+        let count = self
+            .spans
+            .iter()
+            .find(|(start, d)| *start == 0 && d.len() > 5);
+        count.is_some_and(|(_, d)| {
+            self.includes(0, 32 + 32 * u16::from_le_bytes([d[4], d[5]]) as u32)
+        })
+    }
+    fn complete(&self) -> Option<Vec<u8>> {
+        if !self.includes(0, self.size) {
+            return None;
         }
-        Ok(())
+        let mut file = vec![0; self.size as usize];
+        for (start, data) in &self.spans {
+            file[*start as usize..][..data.len()].copy_from_slice(data);
+        }
+        Some(file)
     }
 }
 
 impl Game {
     pub fn supply(&mut self, key: String, bytes: Vec<u8>) -> Result<()> {
         if let Some(file) = key.strip_suffix(".PART") {
-            ensure!(
-                matches!(
-                    file,
-                    "BIN.LIB" | "ROBOT.LIB" | "TEXTURES.LIB" | "WSOUND.LIB"
-                ),
-                "unknown library"
-            );
-            if !self.files.contains_key(file) {
-                self.archives
-                    .insert(file.to_owned(), Archive::read(&bytes)?);
-                self.files.insert(file.to_owned(), bytes);
+            ensure!(file.ends_with(".LIB"), "unknown library");
+            let whole = self.files.get(file).is_some_and(|b| !b.is_empty());
+            if !whole {
+                let archive = self.archives.entry(file.to_owned()).or_default();
+                archive.add(&self.cpu, &bytes)?;
+                if let Some(bytes) = archive.complete() {
+                    self.archives.remove(file);
+                    self.files.insert(file.to_owned(), bytes);
+                } else if archive.directory() {
+                    self.files.insert(file.to_owned(), vec![]);
+                }
             }
             return Ok(());
         }
@@ -116,13 +118,7 @@ impl Game {
             Self::interior(&key) && !bytes.is_empty(),
             "invalid late asset"
         );
-        if let Some(lib) = self.archives.get(&key) {
-            lib.expand(&self.cpu, &bytes, &self.files[&key])?;
-            self.archives.remove(&key);
-            self.files.insert(key, bytes);
-        } else {
-            self.files.entry(key).or_insert(bytes);
-        }
+        self.files.entry(key).or_insert(bytes);
         Ok(())
     }
     // Inspect the original index *after* rsOpenLib has prepared it. Preserve
@@ -157,9 +153,31 @@ impl Game {
             let offset = self.get(record + 0x54)?.wrapping_sub(base);
             let len = self.get(record + 0x58)?;
             if !mapping.includes(offset, len) {
-                return Ok(Some(key.clone()));
+                return Ok(Some(format!("{key} {offset} {len}")));
             }
             break;
+        }
+        Ok(None)
+    }
+    // The loader returns an unpacked sound as a pointer into the library. No
+    // loader entry sees that record, so check it when the sound is created.
+    pub(super) fn missing_sound(&self, wave: u32) -> Result<Option<String>> {
+        for (key, mapping) in &self.archives {
+            for view in &mapping.views {
+                let offset = wave.wrapping_sub(*view);
+                if offset >= mapping.size {
+                    continue;
+                }
+                let mut len = 8;
+                if mapping.includes(offset, len) && self.get(wave)? == u32::from_le_bytes(*b"RIFF")
+                {
+                    len = self.get(wave + 4)?.saturating_add(8);
+                }
+                len = len.min(mapping.size - offset);
+                if !mapping.includes(offset, len) {
+                    return Ok(Some(format!("{key} {offset} {len}")));
+                }
+            }
         }
         Ok(None)
     }
@@ -167,5 +185,47 @@ impl Game {
         self.pending = Some(at);
         self.awaiting_library = true;
         crate::send(5, key);
+    }
+    // The level that 00416320 and 004165b0 are about to choose. It lets the
+    // host load the next map during the approach film. A wrong guess only
+    // costs time, a missing record is still requested by name.
+    pub(crate) fn destination(&self) -> Result<String> {
+        let target = self.get(0x498238)? as i32;
+        if target < 1 {
+            return Ok("PARKAN".into());
+        }
+        let object = 0x486e4c + target as u32 * 0x10c;
+        let body = self.get(object + 0x3c)?;
+        Ok(match (self.get(object)? >> 8) & 255 {
+            1 => {
+                let planet = 0x47a23c + body.wrapping_mul(0x44);
+                let sector = self.get(0x471d54 + self.get(0x49d998)?.wrapping_mul(0x40))?;
+                if sector == 5 {
+                    "ARGUS".into()
+                } else if body == self.get(0x49d964)? {
+                    "TELE".into()
+                } else if body == self.get(0x49d92c)? && f32::from_bits(self.get(0x498100)?) > 0. {
+                    "TIME".into()
+                } else if sector == 4 {
+                    "STATION".into()
+                } else if body == self.get(0x49d928)? {
+                    "PRICH".into()
+                } else if (self.get(planet + 0x34)? as i32).abs() == 13 {
+                    "JUMPER".into()
+                } else {
+                    format!("LAB{}", self.get(planet)? as i32 % 23 + 1)
+                }
+            }
+            2 => format!("SHIP{}", self.get(object + 12)?),
+            8 => {
+                let kind = self.get(0x482710 + body.wrapping_mul(0x24))? as i32;
+                if body == self.get(0x471d58 + self.get(0x49d998)?.wrapping_mul(0x40))? {
+                    format!("SATP{}", kind.unsigned_abs() % 2 + 1)
+                } else {
+                    format!("SAT{}", kind % 5 + 1)
+                }
+            }
+            _ => String::new(),
+        })
     }
 }

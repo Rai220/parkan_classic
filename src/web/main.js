@@ -1,19 +1,21 @@
 import {createLook} from './look.js';
 import {createRenderer} from './gpu/index.js';
-import {openGame,online,fetchBytes,chunk,track,stageFiles,filmsIndex,useFolder} from './pages.js';
+import {openGame,online,outdated,fetchBytes,chunk,share,track,trackLink,stageFiles,stages,level,packsFor,filmsIndex,useFolder} from './pages.js';
 import {StreamMovies} from './media/stream.js';
 import {Pad} from './pad.js';
+import {Gamepads} from './gamepad.js';
 import {ownTitle} from './owner.js';
-import {read,select,decode,names,movies} from './files.js';
-import {readSlots,saveSlots} from './saves.js';
+import {read,select,part,decode,names,movies} from './files.js';
+import {readSlots,saveSlots,snapshot} from './saves.js';
 import {Movies} from './media/player.js';
 import {GameAudio} from './sound/player.js';
 import {Controls} from './controls.js';
 const $=id=>document.getElementById(id);
 const main=$('view'),quality=$('quality');
 let submitted=null,renderer,screenReady,session,walking,interiorReady=false,pendingCD,filmError='',entering=false;
-let allMaps=false;
-const loadedGroups=new Set();
+let lastMiss='',repeats=0,scenery=[];
+// Sounds of a game that is being prepared behind the main menu.
+let early=null,made,campaign,takeoff='',emulate=false;
 let picker=__PICKER__||__PAGES__,sourceSet=!picker;
 const streaming=()=>__PAGES__&&online();
 try{const saved=localStorage.getItem('Parkan.quality');if([...quality.options].some(o=>o.value===saved))quality.value=saved;}catch{}
@@ -35,24 +37,46 @@ quality.onchange=()=>{
 const intro=['INTRO0','TEXT_1','INTRO1','TEXT_2','INTRO2'];
 const coreNames=names.filter(name=>!name.includes('/'));
 let decoder=__PAGES__?null:WebAssembly.compile(decode(__VIDEO__));
-const workerURL=__PAGES__?__WORKER__:URL.createObjectURL(new Blob([decode(__WORKER__)],{type:'text/javascript'}));
+const scriptURL=text=>URL.createObjectURL(new Blob([text],{type:'text/javascript'}));
+// The published worker script arrives like the data, with retries.
+const workerURL=scriptURL(__PAGES__?'onmessage=({data:m})=>{m.script&&importScripts(m.script)}':decode(__WORKER__));
 const labels=['Новая игра','Загрузить игру','Управление','Видеотека','Продолжить','Сохранить игру','В главное меню','Назад','Выйти','Пропустить'];
-let stage='title',worker=null,flags=0,serial=0,ready=false,clipsDone=false,playing=false,hasSlots=false;
+let stage='title',worker=null,flags=0,serial=0,ready=false,clipsDone=false,playing=false,hasSlots=false,blocked=false;
 let sound,context,player,muted=false,filmPaused=false,confirm=null,focusAfter='title';
-let choice=0,choices=[],hintTimer=0,progressTimer=0,progress=0;
-let slots={},lastMouse=[320,212],restoreLook=false;
+let choice=0,choices=[],hintTimer=0,progressTimer=0,progress=0,since=0;
+let slots={},auto,lastMouse=[320,212],restoreLook=false;
 const held=new Map(), downButtons=new Set();
-const pad=new Pad((vk,scan,down,repeat)=>{
+const send=(vk,scan,down,repeat)=>{
  if(!vk){if(down)hot(1);}
- else if(scan===513||scan===516)button(scan===513?1:2,down);
+ // In a terminal these buttons click where its own cursor stands.
+ else if(scan===513||scan===516)button(scan===513?1:2,down,true);
  else emit({kind:'key',vk,scan,down,repeat});
+};
+const pad=new Pad(send,()=>pause());
+const gamepads=new Gamepads({
+ view:()=>stage!=='playing'?-1:flags&12?2:flags&512?3:flags&1,send,hint,
+ move(x,y){
+    if(flags&(2|512))hint('');
+    if(flags&512)emit({kind:'terminal',x,y});
+    else if(flags&2)emit({kind:'pointer',relative:true,x,y});
+    else if(!(flags&1)){
+       lastMouse=[Math.max(0,Math.min(639,lastMouse[0]+x)),Math.max(0,Math.min(479,lastMouse[1]+y))];
+       emit({kind:'pointer',relative:false,x:lastMouse[0],y:lastMouse[1]});
+    }
+ }
 });
 const controls=new Controls($('controls'),()=>mode(focusAfter));
 function resize(){
- const wide=innerWidth>innerHeight;
- const x=innerWidth-(pad.visible&&wide?Math.min(312,innerWidth*.426+30):0),y=innerHeight-(pad.visible&&!wide?139:0);
+ // A phone may report a wider window while the page is still unscaled.
+ const width=Math.min(innerWidth,document.documentElement.clientWidth||innerWidth);
+ const wide=width>innerHeight,edge=pad.visible?parseFloat(getComputedStyle(pad.root).paddingLeft)+8:0;
+ // Beside the game, fit the keys between its edge and the screen cutout.
+ const least=Math.max(37,Math.min(48,width*.045));
+ const x=width-(pad.visible&&wide?2*(edge+3*least):0),y=innerHeight-(pad.visible&&!wide?pad.root.offsetHeight+46:0);
+ const scale=Math.min(x/640,y/($('shell').classList.contains('cinema')?282:514));
  $('shell').style.top=(y/2)+'px';
- $('shell').style.setProperty('--scale',String(Math.min(x/640,y/($('shell').classList.contains('cinema')?282:514))));
+ $('shell').style.setProperty('--scale',String(scale));
+ if(pad.visible)pad.root.style.setProperty('--key',(wide?Math.min(48,((width-640*scale)/2-edge)/3):48)+'px');
 }
 addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);resize();
 function status(s){$('status').textContent=s}
@@ -73,7 +97,7 @@ const look=createLook(main,{
  },pause,hint
 });
 function releaseInput(){
- pad.clear();
+ pad.clear();gamepads.clear();
  for(const key of [...held.keys()])unpress(key);
  for(const id of [...downButtons])button(id,false);
 }
@@ -95,7 +119,7 @@ $('movieFit').onclick=()=>{
 };
 function mode(s){
  if(stage==='movie'&&s!=='movie')filmLayout();
- stage=s;pad.set(s==='playing',flags);resize();
+ stage=s;since=performance.now();pad.set(s==='playing',flags);resize();keepAwake();
  for(const name of ['title','loading','paused','library','source','question','failure'])$(name).hidden=name!==s;
  $('filmUI').hidden=$('movie').hidden=s!=='movie';
  $('pause').hidden=!['playing','movie','paused'].includes(s);
@@ -105,7 +129,7 @@ function mode(s){
  main.classList.toggle('playing',s==='playing');
  if(s!=='playing')hint('');
  if(s==='playing')main.focus({preventScroll:true});
- if(s==='title'){status('PARKAN  ·  1997');menu($('mainmenu'))}
+ if(s==='title'){status('PARKAN  ·  1997');menu($('mainmenu'));if(blocked)warn();setTimeout(prepare,300)}
  if(s==='paused'){status('ПАУЗА');menu($('options'))}
  if(s==='question')menu($('answers'));
  if(s==='library')status('ВИДЕОТЕКА  ·  54 NAV');
@@ -129,15 +153,28 @@ function plate(container,row,act){
  b.onpointermove=()=>{if(choices.includes(b))focusChoice(choices.indexOf(b))};
  container.append(b);return b;
 }
+// The player exists before a click unlocks its sound.
+function cinema(){
+ if(player||!sourceSet)return;
+ const opts={canvas:$('movie'),read,context,decoder,volume:muted?0:.72};
+ player=streaming()?new StreamMovies({...opts,decoder:()=>fetchBytes(__VIDEO__,undefined,()=>{}),films:filmsIndex,chunk,share,onError:e=>{filmError=e.message;console.warn(e.message)}}):new Movies(opts);
+}
+// Fetch the opening of the movie that comes next, so that it starts at once.
+function expect(name){
+ if(streaming())player?.expect(name);
+}
+// The same for a movie that may come. Not worth it if traffic is dear.
+function guess(...names){
+ if(!navigator.connection?.saveData)names.forEach(expect);
+}
 function initAudio(){
  try{
+    // Otherwise the silent switch of an iPhone mutes effects and films.
+    if(!context&&navigator.audioSession)navigator.audioSession.type='playback';
     context??=new (window.AudioContext||window.webkitAudioContext)();
     if(context.state!=='running')context.resume().catch(()=>{});
  }catch{}
- if(!player&&sourceSet){
-   const opts={canvas:$('movie'),read,context,decoder,volume:muted?0:.72};
-   player=streaming()?new StreamMovies({...opts,decoder:__VIDEO__,films:filmsIndex,chunk,onError:e=>{filmError=e.message;console.warn(e.message)}}):new Movies(opts);
- }
+ cinema();player?.attach(context);
 }
 function mute(){
  initAudio();muted=!muted;
@@ -147,11 +184,21 @@ function mute(){
 }
 function error(err){
  console.error(err); stop();$('reason').textContent=err?.message||String(err);mode('failure');status('ОШИБКА');
+ const token=serial;
+ if(streaming())outdated().then(yes=>{
+   if(!yes||token!==serial)return;
+   $('reason').textContent='Вышла новая версия игры. Обновите страницу. Сохранения останутся в браузере.';
+   $('back').textContent='Обновить страницу';$('back').onclick=()=>location.reload();
+ });
+}
+function discard(){
+ clearInterval(progressTimer);
+ session?.abort();session=null;worker?.terminate();worker=early=null;
 }
 function stop(){
- serial++;release();clearInterval(progressTimer);$('loading').classList.remove('working');
- session?.abort();session=null;pendingCD=null;walking=null;allMaps=interiorReady=entering=false;loadedGroups.clear();
- worker?.terminate();worker=null;submitted=null; sound?.dispose();sound=null; player?.stop();
+ serial++;release();$('loading').classList.remove('working');
+ discard();pendingCD=null;walking=null;interiorReady=entering=false;lastMiss=takeoff='';
+ submitted=lost=asking=null; sound?.dispose();sound=null; player?.stop();
  flags=0;ready=playing=false; main.dataset.tick='0'; main.dataset.mode='idle';
 }
 function title(){
@@ -160,6 +207,14 @@ function title(){
 }
 function ask(text,detail,yes,no){
  release();$('ask').textContent=text;$('warning').textContent=detail;confirm={yes,no};mode('question');
+}
+function quit(back){ask('Вернуться в главное меню?','Несохранённый прогресс будет потерян.',title,back)}
+// The same during a loading. What follows the loading waits for the answer.
+let asking=null;
+function quitLoading(){
+ let answered;
+ asking=new Promise(done=>{answered=done});
+ quit(()=>{asking=null;mode('loading');answered()});
 }
 function respond(v){
  const action=confirm;confirm=null;if(action)(v?action.yes:action.no)();
@@ -205,23 +260,31 @@ function updateSlots(data){
  if(stage==='title'&&previous!==hasSlots)menu($('mainmenu'));
  if(stage==='paused')pauseLoad.disabled=!(flags&128)||!hasSlots;
 }
+const warn=()=>hint('Хранилище браузера недоступно. Проверьте настройки сохранений.',9000);
 async function refreshSlots(){
  const token=serial;
  try{
-   const data=await readSlots();
-   if(token===serial)updateSlots(data);
+   const [data,last]=await Promise.all([readSlots(),snapshot()]);
+   if(token!==serial)return;
+   updateSlots(data);updateAuto(last);blocked=false;
  }catch{
-   if(token===serial)hint('Хранилище браузера недоступно. Проверьте настройки сохранений.',5500);
+   blocked=true;
+   if(token===serial&&stage==='title')warn();
  }
 }
 async function persist(token,changes){
  try{
-   const result=await saveSlots(slots,changes);
+   const saved=saveSlots(slots,changes).then(r=>{if(token===serial)updateSlots(r.slots);return r;});
+   // The game waits for the answer. Storage that never gives one must not stop it.
+   const result=await Promise.race([saved,new Promise((_,fail)=>setTimeout(fail,10000))]);
    if(token!==serial)return;
-   updateSlots(result.slots);
    if(result.conflict){
      hint('Слот '+result.conflict+' изменён в другой вкладке. Игра не сохранена. Выберите другой слот.',9000);
-   }else hint('Игра сохранена');
+   }else{
+     hint('Игра сохранена');
+     // Otherwise the browser may evict the slots when it needs space.
+     navigator.storage?.persist?.().catch(()=>{});
+   }
  }catch{
    if(token===serial)hint('Не удалось записать сохранение в браузер',6000);
  }finally{
@@ -229,6 +292,16 @@ async function persist(token,changes){
    if(token===serial)post('saved',{slots});
  }
 }
+function updateAuto(data){
+ auto=data;
+ if(continueButton.disabled!==!auto){
+   continueButton.hidden=continueButton.disabled=!auto;
+   if(stage==='title')menu($('mainmenu'));
+ }
+ if(auto)continueButton.title='Автосохранение · '+new Date(auto.time).toLocaleString('ru',{dateStyle:'short',timeStyle:'short'});
+}
+const continueButton=plate($('mainmenu'),4,()=>start(2));
+continueButton.hidden=continueButton.disabled=true;
 plate($('mainmenu'),0,()=>start(false));
 const loadButton=plate($('mainmenu'),1,()=>start(true));
 plate($('mainmenu'),2,settings);
@@ -237,10 +310,30 @@ plate($('options'),4,resume);
 const saveButton=plate($('options'),5,()=>{hot(6,1);resume()});
 const pauseLoad=plate($('options'),1,()=>{hot(6,0);resume()});
 plate($('options'),2,settings);
-plate($('options'),6,()=>ask('Вернуться в главное меню?','Несохранённый прогресс будет потерян.',title,()=>mode('paused')));
+plate($('options'),6,()=>quit(()=>mode('paused')));
 plate($('answers'),7,()=>respond(false));plate($('answers'),8,()=>respond(true));
 $('pause').onclick=pause;$('sound').onclick=mute;$('keys').onclick=settings;
-$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{hint('Полный экран недоступен. Разверните окно браузера.')}};
+async function fullscreen(){
+ const page=document.documentElement;
+ // Safari before 16.4 has only the prefixed name. An iPhone has neither.
+ await (page.requestFullscreen??page.webkitRequestFullscreen).call(page);
+ if(pad.media.matches)await screen.orientation?.lock?.('landscape').catch(()=>{});
+ // Chromium can hand these keys to a fullscreen page. A long Esc still leaves it.
+ navigator.keyboard?.lock?.(['Escape','KeyW','KeyN','KeyT']).catch(()=>{});
+}
+$('full').onclick=async()=>{
+ try{
+    if(document.fullscreenElement??document.webkitFullscreenElement)await (document.exitFullscreen??document.webkitExitFullscreen).call(document);
+    else await fullscreen();
+ }catch{hint(/iPhone|iPod/.test(navigator.userAgent)?'Чтобы играть без панелей, добавьте сайт на экран «Домой»':'Полный экран недоступен. Разверните окно браузера.',5000)}
+};
+// A phone or a gamepad gives no input that keeps the display on. The browser
+// itself drops the lock of a hidden page.
+let awake=null;
+function keepAwake(){
+ if(!document.hidden&&['playing','movie','loading'].includes(stage))awake??=navigator.wakeLock?.request('screen').catch(()=>null);
+ else{awake?.then(lock=>lock?.release());awake=null;}
+}
 $('back').onclick=title;
 $('change').onclick=()=>mode('source');
 $('choose').onclick=()=>$('folder').click();
@@ -286,7 +379,7 @@ async function films(list,kind){
  mode('movie');$('skip').textContent=kind==='gallery'?'Назад  Esc':'Пропустить  Esc';
  let skipped=false;filmError='';
  try{
-    for(const name of list){
+    for(const [i,name] of list.entries()){
         if(token!==serial)return;
         status('ВИДЕО   ·   '+name.replace(/\.nav$/i,'').toUpperCase());
         $('filmwait').hidden=true;
@@ -296,13 +389,15 @@ async function films(list,kind){
            $('filmwait').hidden=filmPaused||!current||performance.now()-since<300||
              (!!current.clip&&!current.buffering);
         },100);
-        try{skipped=await player.play(name)}finally{clearInterval(poll);$('filmwait').hidden=true}
+        const shown=player.play(name);
+        if(list[i+1])expect(list[i+1]);
+        try{skipped=await shown}finally{clearInterval(poll);$('filmwait').hidden=true}
         if(skipped)break;
     }
     if(token!==serial)return;
     if(kind==='gallery'){mode('library');if(filmError)hint(filmError,5000);return;}
     if(kind==='story'){clipsDone=true;afterStart();return;}
-    if(walking&&!interiorReady){mode('loading');await walking;}
+    if(walking&&!interiorReady){mode('loading');await walking.done;await asking;}
     if(token!==serial)return;
     post('movieEnd',{skipped});
     if(flags&1 && /OUTDOOR/i.test(list[0]))enterInterior();
@@ -316,7 +411,10 @@ function meter(v,text,detail=''){
 function afterStart(){
  if(!clipsDone)return;
  if(!ready){mode('loading');return;}
- clearInterval(progressTimer);playing=true;resume();
+ playing=true;resume();
+ // The first jump ends in front of a planet after 2.5 s.
+ const token=serial;
+ if(streaming())spare([...scenery,...modules(),...stages.voice,...stages.cabin,...stages.flight,...stages.ambient]).then(()=>{if(token===serial)guess('DEATH')});
 }
 function enterInterior(){
  entering=true;mode('loading');status('ВЫХОД ИЗ РУБКИ');
@@ -334,13 +432,16 @@ function frame(m){
    if(buffers.length)worker.postMessage({type:'recycle',buffers},buffers);
  }
  submitted=m;
- main.dataset.tick=m.tick;main.dataset.mode=flags&512?'terminal':flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
+ main.dataset.tick=m.tick;main.dataset.cpu=m.translated?'translated':'emulator';main.dataset.mode=flags&512?'terminal':flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
  if(!playing)return;
  if(entering&&!(flags&1024)){
     entering=false;$('loading').classList.remove('working');
-    mode('playing');updateStatus();sound?.pause(false);
+    if(asking){post('halt');asking.then(resume);}
+    else{mode('playing');updateStatus();sound?.pause(false);}
+    guess('INDOOR','DEATHW');
  }
- if((old&15)!==(flags&15)){pad.set(stage==='playing',flags);resize();}
+ if((old^flags)&(15|512)){pad.set(stage==='playing',flags);resize();}
+ if(flags&256&~old)expect('OUTDOOR');
  if((old&1)!==(flags&1))release();
  else if((old^flags)&512){
     releaseInput();
@@ -352,15 +453,20 @@ function frame(m){
    release();sound?.pause(true);mode('loading');
    const token=serial;
    if(!streaming()||interiorReady){error(Error('Не удалось открыть данные вылазки'));return;}
-   interior().then(()=>{if(token===serial)enterInterior()});return;
+   interior().then(()=>asking).then(()=>{if(token===serial)enterInterior()});return;
  }
  // The classic bridge control has accepted the cabin command. Its
  // animation and subsequent film can hide most of the first download.
  if(streaming()&&(flags&256)&&!walking)interior();
  if(m.video){
     films([m.video],'game');
+    // Docking and landing end with the way out, a return with the take-off.
+    const land=/LAND(\d+)/i.exec(m.video);
+    if(land)takeoff='TOFF'+land[1];
+    if(/INDOOR/i.test(m.video)){if(takeoff)guess(takeoff);takeoff='';}
+    else if(/DOCK|CARGO|CRUISER|RSTATION|WANDERER|LAND/i.test(m.video))expect('OUTDOOR');
     if(streaming()){
-       if(/(?:DOCK|CARGO|CRUISER|RSTATION|WANDERER|LAND[0-9]+)/i.test(m.video))interior(true);
+       if(/(?:DOCK|CARGO|CRUISER|RSTATION|WANDERER|LAND[0-9]+)/i.test(m.video))interior(m.level);
        else if((flags&1)||/OUTDOOR/i.test(m.video))interior();
     }
     return;
@@ -373,102 +479,216 @@ function frame(m){
  }
  if(m.fps)main.dataset.fps=String(m.fps);
  if((old^flags)&(1|4|8|512))updateStatus();
+ // Loading or a film can end while the player is looking at another tab.
+ if(document.hidden&&stage==='playing')pause();
 }
-function staged(name,vmReady,filter){
+// Downloads resume by themselves and the worker keeps the campaign meanwhile.
+// Ask only when the player sees a loading screen and no data for 7 seconds.
+let moved=0,limit=0,lost=null;
+const wait=()=>mode('loading');
+function pulse(){
+ moved=performance.now();limit=7000;
+ if(!lost)return;
+ meter(...lost);lost=null;
+ if(stage==='question'&&confirm?.no===wait)respond(false);
+}
+function patient(job){
  const token=serial;
- return stageFiles(name,worker,session.signal,(n,total)=>{
+ const alive=()=>{if(token===serial)pulse()};
+ const watch=setInterval(()=>{
+    if(token!==serial||stage!=='loading'||performance.now()-Math.max(moved,since)<limit)return;
+    limit+=20000;
+    lost??=[progress,$('phase').textContent,$('detail').textContent];
+    meter(progress,'Нет связи','Загрузка продолжится сама');
+    ask('Нет связи с сайтом игры','Загрузка продолжится сама, когда связь вернётся.'+(playing?' При выходе несохранённый прогресс будет потерян.':''),title,wait);
+ },500);
+ alive();
+ return job(alive).finally(()=>clearInterval(watch));
+}
+function staged(list,text,ready,share=100){
+ const token=serial;
+ return patient(alive=>stageFiles(list,worker,session.signal,{ready,alive,progress:(n,total)=>{
     if(token!==serial)return;
     const mb=n=>(n/1e6).toFixed(1).replace('.',',');
-    meter(n/total*(name==='boot'?60:100),name==='boot'?'Загрузка рубки':'Подготовка к вылазке',mb(n)+' / '+mb(total)+' МБ');
- },vmReady,filter);
+    meter(n/total*share,text,mb(n)+' / '+mb(total)+' МБ');
+ }}));
 }
-function interior(full=false){
- if(walking&&(!full||allMaps))return walking;
- const token=serial,prior=walking;
- allMaps=full;
+// Fetch what the next minutes can need while the player is busy. Anything
+// that is still missing is loaded ahead of this when the game asks for it.
+async function spare(list){
+ if(!streaming())return;
+ // Every campaign needs these, so they are worth the traffic.
+ if(navigator.connection?.saveData)list=[...modules(),...stages.voice];
+ await stageFiles(list,worker,session.signal,{alive:pulse,spare:true}).catch(()=>{});
+}
+// The translated game modules, unless they have failed in this tab.
+const modules=()=>emulate?[]:[stages.code];
+// Load the equipment and the first zone of a level. The other zones follow
+// while the approach film is running and the player is in the airlock.
+function interior(name){
+ if(walking&&(name===undefined||walking.name===name))return walking.done;
+ const token=serial,[first,rest]=level(name),place={name};
  interiorReady=false;
  meter(0,'Подготовка к вылазке','Загрузка снаряжения');
- walking=(async()=>{
-   if(prior)await prior;
-   if(token!==serial)return;
-   await staged(full?'walk':'cabin',null,key=>!loadedGroups.has(key));
-   if(token!==serial)return;
-   if(full===allMaps){interiorReady=true;meter(100,'Подготовка локации');}
- })().catch(e=>{if(token===serial)error(e)});
- return walking;
+ walking=place;
+ return place.done=staged([...stages.cabin,...first],'Подготовка к вылазке').then(()=>{
+   if(token!==serial||walking!==place)return;
+   interiorReady=true;meter(100,'Подготовка локации');
+   // Every place starts one of the five ambient sounds at random.
+   spare([...stages.ambient,...rest,...stages.later]);
+ }).catch(e=>{if(token===serial)error(e)});
 }
-async function supplyLibrary(name){
- const token=serial;
+// The worker is suspended inside a call that needs a library record.
+async function supplyLibrary(request){
+ const token=serial,[name,...range]=request.split(' ');
+ if(request!==lastMiss){lastMiss=request;repeats=0;}
+ const hidden=entering||!playing;
+ let shown=false;
+ // Most packs arrive before the player could notice a stop.
+ const wait=setTimeout(()=>{
+    if(token!==serial||hidden||stage!=='playing')return;
+    shown=true;release();sound?.pause(true);meter(0,'Загрузка данных');mode('loading');
+ },250);
  try{
-    if(!streaming()||loadedGroups.has(name))throw Error('Не удалось подключить архив '+name);
-    release();sound?.pause(true);mode('loading');
-    meter(0,'Загрузка локации',name);
-    await staged('walk',null,key=>key===name);
-    if(token===serial)enterInterior();
- }catch(e){if(token===serial)error(e)}
+    const packs=streaming()?packsFor(name,...range.map(Number)):[];
+    if(!packs.length||repeats>4)throw Error('Не удалось подключить архив '+name);
+    await staged(packs,playing?'Загрузка данных':'Загрузка рубки',null,playing?100:progress);
+    await asking;
+    if(token!==serial)return;
+    // Every pause during the download repeats the request. Count only the
+    // records that are still missing after their packs have arrived.
+    repeats++;
+    // After a pause the player continues the game himself.
+    if(shown)resume();
+    else if(hidden||stage==='playing')post('go');
+ }catch(e){if(token===serial)broken(e)}
+ finally{clearTimeout(wait)}
+}
+// Most of the wait is spent on the download and on creating the sector. Do
+// both while the player looks at the menu. A failure here stays silent, the
+// menu command then starts from the beginning.
+function prepare(){
+ if(stage!=='title'||worker||document.hidden||!streaming())return;
+ const net=navigator.connection;
+ if(net?.saveData||net?.type==='cellular'||/2g|3g/.test(net?.effectiveType)||navigator.deviceMemory<4)return;
+ early=[];launch();
+}
+document.addEventListener('visibilitychange',prepare);
+function broken(e){
+ if(early)discard();else error(e);
 }
 async function start(load){
- stop();initAudio();const token=serial;
- clipsDone=load;mode('loading');meter(0,'Загрузка игры','Подготовка модулей');
- const signal=(session=new AbortController()).signal;
- sound=new GameAudio({context,read:streaming()?name=>track(name,signal):read,onError:e=>console.warn(e)});
+ if(!early)stop();
+ const token=serial,events=early??[];
+ early=null;initAudio();
+ // Browser bars take too much of a phone. On a tablet there is room for them,
+ // and a swipe that looks around could leave fullscreen.
+ if(pad.media.matches&&Math.min(screen.width,screen.height)<600&&!document.fullscreenElement)fullscreen().catch(()=>{});
+ clipsDone=!!load;mode('loading');
+ if(!worker)meter(0,'Загрузка игры','Подготовка модулей');
+ const {signal}=session??=new AbortController();
+ sound=new GameAudio({context,...(streaming()?{read:name=>track(name,signal),link:trackLink}:{read}),onError:e=>console.warn(e)});
  sound.mute(muted);sound.pause(true);
- try{
-    if(!load)films(intro,'story');
-    const vm=worker=new Worker(workerURL);
-    let done,fail;
+ events.forEach(receive);
+ // The film goes first, so that its opening does not share a slow link.
+ if(!load)films(intro,'story');
+ if(!worker)launch();
+ // Some private windows never answer, the game can start without the slots.
+ await Promise.all([made,Promise.race([refreshSlots(),new Promise(done=>setTimeout(done,3000))])]);
+ if(token!==serial)return;
+ // The site data can be cleared while the menu is open.
+ if(load===2&&!auto){title();hint('Автосохранение не найдено',5000);return;}
+ campaign={run:Math.random(),after:load===2?auto.time:0};
+ post('open',{load,slots:{...slots,...load===2?auto.files:{}}});
+}
+// Create the worker, load the cabin and build the sector. The worker then
+// waits for the menu choice.
+function launch(){
+ const {signal}=session??=new AbortController();
+ let vm=null;
+ made=(async()=>{
+    vm=worker=new Worker(workerURL);
+    let done,fail,coded;
+    const began=performance.now(),taken=new Promise(resolve=>{coded=resolve});
     const prepared=new Promise((resolve,reject)=>{done=resolve;fail=reject});
-    vm.onerror=e=>{if(serial===token){fail(Error(e.message));error(Error(e.message||'Браузер не запустил игровой поток'))}};
+    vm.onerror=e=>{if(worker===vm){fail(Error(e.message));broken(Error(e.message||'Браузер не запустил игровой поток'))}};
     vm.onmessage=({data:m})=>{
-        if(serial!==token)return;
-        switch(m.type){
-          case 'vm':done();break;
-          case 'added':
-            if(!m.name.endsWith('.PART'))loadedGroups.add(m.name);
-            break;
-          case 'library':supplyLibrary(m.name);break;
-          case 'audio':
-            if(m.op==='cd'&&!playing&&streaming())pendingCD=m;
-            else sound?.handle(m);
-            break;
-          case 'progress':
-            meter(61,'Создание сектора','Инициализация оригинального движка');
-            progressTimer=setInterval(()=>{if(!ready)meter(Math.min(97,progress+(99-progress)*.05),'Создание сектора','Подготовка к гиперпрыжку')},300);
-            break;
-          case 'ready':ready=true;meter(100,'Готово');afterStart();break;
-          case 'frame':frame(m);break;
-          case 'save':
-            persist(token,m.slots);break;
-          case 'failure':fail(Error(m.error));error(Error(m.error));break;
-          case 'finished':title();break;
-        }
+        if(worker!==vm)return;
+        if(m.type==='vm')done();
+        else if(m.type==='code')coded();
+        else if(m.type==='failure'){emulate||=m.translated;fail(Error(m.error));broken(Error(m.error));}
+        else receive(m);
     };
     const init=async()=>{
-       const wasm=__PAGES__?await fetchBytes(__CORE__,signal):decode(__CORE__);
-       if(token===serial)vm.postMessage({type:'init',wasm},[wasm.buffer]);
+       const [wasm,script]=__PAGES__?await patient(alive=>Promise.all([__CORE__,__WORKER__].map(url=>fetchBytes(url,signal,alive)))):[decode(__CORE__)];
+       if(worker!==vm)return;
+       if(script){
+          const url=scriptURL(script),drop=()=>URL.revokeObjectURL(url);
+          prepared.then(drop,drop);
+          vm.postMessage({script:url});
+       }
+       vm.postMessage({type:'init',wasm},[wasm.buffer]);
     };
     signal.addEventListener('abort',()=>fail(signal.reason),{once:true});
-    await Promise.all([display(),prepared,init(),refreshSlots(),streaming()?staged('boot',prepared):null]);
-    if(token!==serial)return;
+    await Promise.all([display(),prepared,init(),streaming()?staged(stages.boot,'Загрузка рубки',prepared,60):null]);
+    if(worker!==vm)return;
     motion();
     let i=0;
     if(!streaming())for(const name of coreNames){
         const bytes=await read(name);
-        if(token!==serial)return;
+        if(worker!==vm)return;
         vm.postMessage({type:'file',name,bytes},[bytes.buffer]);
         meter(++i*60/coreNames.length,'Загрузка игры',name+'  ·  '+i+' / '+coreNames.length);
     }
-    if(token===serial)vm.postMessage({type:'boot',seed:Date.now()>>>0,load,slots});
- }catch(e){if(serial===token)error(e);}
+    // The translated modules create the sector 0.8 s sooner than the emulator
+    // and are a sixth of the size of the cabin. Wait for them only on a link
+    // that is fast enough. Otherwise they follow the first planets and take
+    // over between two steps.
+    if(!emulate&&(streaming()?performance.now()-began<4800:!picker)){
+        if(streaming())stageFiles([stages.code],vm,signal,{alive:pulse,spare:true});
+        else part('aot').then(bytes=>vm.postMessage({type:'code',bytes},[bytes.buffer])).catch(e=>{console.warn(e);coded()});
+        await Promise.race([taken,new Promise(go=>setTimeout(go,1000))]);
+        if(worker!==vm)return;
+    }
+    vm.postMessage({type:'boot',seed:Date.now()>>>0});
+    if(early){cinema();expect(intro[0]);}
+ })().catch(e=>{if(worker===vm)broken(e)});
+}
+function receive(m){
+ switch(m.type){
+   case 'library':supplyLibrary(m.name);break;
+   case 'audio':
+     if(early)early.push(m);
+     else if(m.op==='cd'&&!playing&&streaming())pendingCD=m;
+     else sound?.handle(m);
+     break;
+   case 'progress':
+     meter(61,'Создание сектора','Инициализация оригинального движка');
+     progressTimer=setInterval(()=>meter(Math.min(97,progress+(99-progress)*.05),'Создание сектора','Подготовка к гиперпрыжку'),300);
+     break;
+   case 'made':case 'ready':
+     clearInterval(progressTimer);meter(100,'Готово');
+     if(streaming())scenery=m.scenery.map(n=>stages.scenery+n);
+     if(m.type==='made'){spare([...scenery,...modules()]);break;}
+     ready=true;afterStart();break;
+   case 'near':guess(m.name);break;
+   case 'frame':
+     if(!early){frame(m);break;}
+     // The first picture also builds the shaders.
+     renderer.draw(m);renderer.clear();break;
+   case 'save':persist(serial,m.slots);break;
+   case 'autosave':snapshot({...campaign,files:m.files,firm:m.firm}).catch(e=>console.warn(e));break;
+   case 'finished':title();break;
+ }
 }
 function point(ev){
  const r=main.getBoundingClientRect();
  return [Math.max(0,Math.min(639,Math.floor((ev.clientX-r.left)*640/r.width))),Math.max(0,Math.min(479,Math.floor((ev.clientY-r.top)*480/r.height)))];
 }
-function button(id,down){
+function button(id,down,virtual=look.locked){
  if(down===downButtons.has(id))return;
  down?downButtons.add(id):downButtons.delete(id);
- emit({kind:'button',id,down,x:lastMouse[0],y:lastMouse[1],terminal:!!(flags&512),virtual:look.locked});
+ emit({kind:'button',id,down,x:lastMouse[0],y:lastMouse[1],terminal:!!(flags&512),virtual});
 }
 function unpress(code){
  const info=held.get(code);if(!info)return;
@@ -493,8 +713,15 @@ function press(code,repeat){
  else if(!repeat || scan===74 || scan===78)emit({kind:'key',vk,scan,down:true,repeat});
 }
 document.addEventListener('keydown',e=>{
- if(stage==='controls'||e.metaKey||e.altKey&&e.code!=='Enter')return;
+ if(e.metaKey||e.altKey&&e.code!=='Enter')return;
  const k=e.code,esc=k==='Escape',enter=k==='Enter'||k==='NumpadEnter';
+ if(stage==='controls'){
+    // Keys that reach the page were pressed after a click outside the panel.
+    if(e.altKey||e.target===quality)return;
+    e.preventDefault();$('controls').focus({preventScroll:true});
+    if(!e.repeat)controls.key(k);
+    return;
+ }
  if(k==='Enter'&&e.altKey){e.preventDefault();if(!e.repeat)$('full').click();return;}
  if(k==='F9'){
     e.preventDefault();if(!e.repeat){quality.selectedIndex=(quality.selectedIndex+1)%quality.options.length;quality.onchange()}return;
@@ -519,8 +746,13 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();return;
  }
  if(stage==='library'){if(esc){mode('title');e.preventDefault();}return;}
- if(stage==='failure'){if(esc||enter){title()}return;}
- if(stage==='loading'){if(esc&&!playing&&worker)title();return;}
+ if(stage==='failure'){if(esc||enter)$('back').click();return;}
+ if(stage==='loading'){
+    // Not at once: a second Esc after a film may still be on its way.
+    if(esc&&worker&&!playing)title();
+    else if(esc&&worker&&performance.now()-since>2000)quitLoading();
+    return;
+ }
  if(stage==='source')return;
  if(k==='KeyM'){mute();return;}
  if(esc){
@@ -555,16 +787,25 @@ main.addEventListener('pointermove',e=>{
  lastMouse=point(e);
  emit({kind:'pointer',relative:false,x:lastMouse[0],y:lastMouse[1]});
 });
+// Ctrl+W cannot be cancelled by a page, and Ctrl and W are both game keys.
+window.addEventListener('beforeunload',e=>{if(playing&&worker){e.preventDefault();e.returnValue=true;}});
+document.addEventListener('wheel',e=>{if(stage==='playing')e.preventDefault()},{passive:false});
 $('screen').oncontextmenu=e=>{e.preventDefault();if(stage==='question')respond(false);};
 window.addEventListener('blur',()=>{if(stage==='playing')pause();});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&(stage==='playing'||(stage==='movie'&&!filmPaused)))pause();
+ keepAwake();
 });
 window.addEventListener('pagehide',stop);
-document.addEventListener('pointerdown',()=>{if(context?.state==='suspended')context.resume().catch(()=>{});},{capture:true});
+// iOS reports a call or Siri as "interrupted", and touch only counts as a
+// user action when the finger is lifted.
+for(const type of ['pointerdown','pointerup','keydown'])document.addEventListener(type,()=>{
+ if(context&&!['running','closed'].includes(context.state))context.resume().catch(()=>{});
+},{capture:true});
 updateSlots({});refreshSlots();
 window.addEventListener('focus',()=>{if(stage==='title')refreshSlots()});
-if(__PAGES__){
+if(globalThis.unsupported);
+else if(__PAGES__){
  mode('loading');meter(10,'PARKAN','Подготовка главного меню');
  addEventListener('hashchange',()=>location.reload());
  openGame().then(ok=>{sourceSet=ok;mode(ok?'title':'source')}).catch(err=>{

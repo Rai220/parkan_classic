@@ -108,9 +108,10 @@ function decodeSample(context, {pcm, hz, bits}) {
 }
 
 export class GameAudio {
-  constructor({context, read, onError = (err) => console.warn("Parkan audio", err)}) {
+  constructor({context, read, link = () => '', onError = (err) => console.warn("Parkan audio", err)}) {
     this.context = context;
     this.read = read;
+    this.link = link;
     this.onError = onError;
     this.samples = new Map();
     this.track = null;
@@ -225,11 +226,15 @@ export class GameAudio {
       this.track = state;
       this.cdTask = this.cdTask.then(async () => {
         if (this.track !== state) return;
-        const file = await this.read("MUSIC/Track" + String(track).padStart(2, "0") + ".ogg");
+        const name = "MUSIC/Track" + String(track).padStart(2, "0") + ".ogg";
+        const load = async () => {
+          const file = await this.read(name);
+          if (!file) throw new Error("Missing Ogg track " + track);
+          return file instanceof Uint8Array ? file : new Uint8Array(file);
+        };
+        const source = this.link(name) || await load();
         if (this.track !== state) return;
-        if (!file) throw new Error("Missing Ogg track " + track);
-        const bytes = file instanceof Uint8Array ? file : new Uint8Array(file);
-        const voice = openTrack(this.context, this.music, bytes, () => {
+        const voice = openTrack(this.context, this.music, source, () => {
           if (this.track === state) this.track = null;
         }, (blob, offset) => {
           if (this.track !== state) return;
@@ -238,12 +243,12 @@ export class GameAudio {
           // A blocked play() can arrive well after the initial load. Reuse
           // the compressed Blob so switching paths needs no second request.
           this.cdTask = this.cdTask.then(async () => {
-            if (this.track === state) await this.bufferedTrack(state, await blob.arrayBuffer());
+            if (this.track === state) await this.bufferedTrack(state, blob ? await blob.arrayBuffer() : (await load()).buffer);
           }).catch(err => this.trackError(state, err));
         });
         if (voice) this.attachTrack(state, voice);
         // decodeAudioData detaches its input. Leave the file cache intact.
-        else await this.bufferedTrack(state, bytes.slice().buffer);
+        else await this.bufferedTrack(state, (typeof source === 'string' ? await load() : source.slice()).buffer);
       }).catch(err => this.trackError(state, err));
     } else {
       this.track.flags = flags;

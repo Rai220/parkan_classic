@@ -14,7 +14,7 @@ const commands = [
   ["Тип ракет", 87, 17, "KeyR", "KeyW"],
   ["Огонь", 32, 57, "Space", "Space"],
   ["Следующая цель", 90, 44, "KeyZ", "KeyZ"],
-  ["Захват цели", 17, 29, "ControlLeft", "ControlLeft"],
+  ["Захват цели", 17, 29, "KeyT", "ControlLeft"],
   ["Запуск ракеты", 13, 28, "Enter", "Enter"],
   ["Сброс мины", 16, 54, "KeyM", "ShiftRight"],
   ["Запуск дрона", 96, 82, "KeyX", "Numpad0"],
@@ -43,7 +43,7 @@ const commands = [
   ["Назад", 40, 336, "KeyS", "ArrowDown"],
   ["Шаг вправо", 39, 333, "KeyD", "ArrowRight"],
   ["Шаг влево", 37, 331, "KeyA", "ArrowLeft"],
-  ["Лечь / встать", 17, 285, "ControlLeft", "ControlRight"],
+  ["Лечь / встать", 17, 285, "KeyC", "ControlRight"],
   ["Карабкаться", 96, 82, "Space", "Insert"],
   ["Поворот вправо", 102, 77, "KeyE", "Numpad6"],
   ["Поворот влево", 100, 75, "KeyQ", "Numpad4"],
@@ -68,7 +68,7 @@ const keyNames = {
   NumpadAdd: "Num +", NumpadSubtract: "Num −", NumpadDivide: "Num /",
   NumpadMultiply: "Num *", NumpadDecimal: "Num .", NumpadEnter: "Num Enter",
   ControlLeft: "Лев. Ctrl", ControlRight: "Прав. Ctrl", ShiftLeft: "Лев. Shift",
-  ShiftRight: "Прав. Shift", AltLeft: "Лев. Alt", AltRight: "Прав. Alt",
+  ShiftRight: "Прав. Shift",
   Space: "Пробел", Backspace: "Backspace", Tab: "Tab", Enter: "Enter",
   PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End",
   Insert: "Insert", Delete: "Delete", Comma: ",", Period: ".", Slash: "/",
@@ -113,9 +113,20 @@ function validMap(map) {
   return true;
 }
 
+// Alt could be assigned in earlier versions, but the page ignores its events.
+// Give such a command a free key and keep the rest of the profile.
+function withoutAlt(map, profile) {
+  map.forEach((code, i) => {
+    if (!/^Alt/.test(code)) return;
+    const used = map.slice(...range(i >= SUIT));
+    map[i] = [commands[i][3 + profile], ...allowed].find(key => !used.includes(key));
+  });
+}
+
 function load() {
   try {
     const cfg = JSON.parse(localStorage.getItem(STORE));
+    cfg?.maps?.forEach?.(withoutAlt);
     if ((cfg?.profile === 0 || cfg?.profile === 1) && Array.isArray(cfg.maps)
         && cfg.maps.length === 2 && cfg.maps.every(validMap)) return cfg;
   } catch { /* Storage can be unavailable in a private tab. */ }

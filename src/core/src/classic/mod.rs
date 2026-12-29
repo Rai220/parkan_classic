@@ -27,6 +27,9 @@ pub struct Game {
     pending: Option<u32>,
     need_files: bool,
     awaiting_library: bool,
+    stage: usize,
+    slot_step: u32,
+    menu_row: Option<u32>,
     loader_entries: HashMap<u32, u32>,
     archives: HashMap<String, archive::Archive>,
     pause_call: bool,
@@ -72,6 +75,9 @@ impl Game {
             pending: None,
             need_files: false,
             awaiting_library: false,
+            stage: 0,
+            slot_step: 0,
+            menu_row: None,
             loader_entries: Default::default(),
             archives: Default::default(),
             pause_call: false,
@@ -298,7 +304,7 @@ impl Game {
                 return Ok(self.cpu.reg_read(R::EAX)? as u32);
             }
             if let Some(&entry) = self.loader_entries.get(&at) {
-                if self.live && !self.archives.is_empty() {
+                if !self.archives.is_empty() {
                     if let Some(key) = self.missing_library(self.get(sp + 4)?, self.get(sp + 8)?)? {
                         self.wait_for_library(at, &key);
                         return Ok(0);
@@ -373,6 +379,12 @@ impl Game {
                     }
                 }
             }
+            if name == "sound_sample" {
+                if let Some(key) = self.missing_sound(a[3])? {
+                    self.wait_for_library(at, &key);
+                    return Ok(0);
+                }
+            }
             let (pop, r) = self
                 .api(&name, a)
                 .with_context(|| format!("at {pc:x} {name} {:x?}", &a[..6]))?;
@@ -386,42 +398,49 @@ impl Game {
         }
         bail!("too many host requests")
     }
-    pub fn boot(&mut self) -> Result<()> {
-        ensure!(self.prepare()?, "unexpected pause in synchronous boot");
-        self.start_flight()
-    }
-
-    // The Windows game spends most of its startup time in this routine.
-    // In the UI, suspend at host boundaries so queued input and intro audio
-    // are serviced while the game builds its initial sector.
-    fn prepare(&mut self) -> Result<bool> {
-        if let Some(pc) = self.pending.take() {
-            self.resume(pc)?;
-        } else {
-            for (module, entry) in self.startup.clone().into_iter().skip(1) {
-                if module != NGI && module < 0x10700000 {
-                    continue;
-                }
-                self.call(entry, &[module, 1, 0])?;
-            }
-            self.call(self.startup[0].1, &[])?;
-            self.put(0x4a6acc, EXE)?;
-            self.put(0x4a6a94, 1)?;
-            self.put(0x469b58, 1)?;
-            self.call(0x4221d0, &[1, 1, 0, 0])?;
-            self.call(0x422810, &[1])?;
+    /// Runs the startup calls of the original program. Returns false when a
+    /// library record is missing, call it again once the record is supplied.
+    pub fn boot(&mut self) -> Result<bool> {
+        if self.live {
+            return Ok(true);
         }
-        Ok(self.pending.is_none())
-    }
-    fn start_flight(&mut self) -> Result<()> {
-        self.put(0x4aa48c, 1)?;
-        ensure!(
-            self.get(0x4aa4b4)? & 255 == 0,
-            "initialization rejected by game"
-        );
-        self.call(0x424f70, &[1])?;
+        let modules = self.startup.iter().skip(1);
+        let mut calls: Vec<(u32, Vec<u32>)> = modules
+            .filter(|(module, _)| *module == NGI || *module >= 0x10700000)
+            .map(|&(module, entry)| (entry, vec![module, 1, 0]))
+            .collect();
+        calls.push((self.startup[0].1, vec![]));
+        calls.push((0x4221d0, vec![1, 1, 0, 0]));
+        calls.push((0x422810, vec![1]));
+        calls.push((0x424f70, vec![1]));
+        while self.stage < calls.len() || self.pending.is_some() {
+            if let Some(pc) = self.pending.take() {
+                self.awaiting_library = false;
+                self.resume(pc)?;
+            } else {
+                let (entry, args) = &calls[self.stage];
+                self.stage += 1;
+                if *entry == 0x4221d0 {
+                    self.put(0x4a6acc, EXE)?;
+                    self.put(0x4a6a94, 1)?;
+                    self.put(0x469b58, 1)?;
+                }
+                if *entry == 0x424f70 {
+                    self.put(0x4aa48c, 1)?;
+                    ensure!(
+                        self.get(0x4aa4b4)? & 255 == 0,
+                        "initialization rejected by game"
+                    );
+                }
+                self.call(*entry, args)?;
+            }
+            if self.pending.is_some() {
+                return Ok(false);
+            }
+        }
         self.live = true;
-        Ok(())
+        self.videos.clear();
+        Ok(true)
     }
     pub fn event(&mut self, msg: [u32; 3]) -> Result<()> {
         self.call(0x4221d0, &[1, msg[0], msg[1], msg[2]])?;
@@ -455,6 +474,7 @@ impl Game {
             self.awaiting_library = false;
             let pc = self.pending.take().context("no pending resource")?;
             self.resume(pc)?;
+            self.choose_row();
             if self.pending.is_none() && self.get(0x44a7e8)? == 1 {
                 self.retire_lighting()?;
             }
@@ -522,26 +542,52 @@ impl Game {
 impl Game {
     // Use the normal game handlers and original saved-game browser. Esc
     // is ignored until the inbound jump sets the space state to zero.
-    pub fn open_load_slots(&mut self) -> Result<()> {
-        for _ in 0..80 {
-            if self.get(0x4aa548)? == 0 {
-                break;
+    // Like boot, returns false while a library record is missing.
+    pub fn open_load_slots(&mut self) -> Result<bool> {
+        loop {
+            if self.awaiting_library {
+                self.tick()?;
             }
-            self.tick()?;
-        }
-        self.event([0x101, 27, 0xc0010001])?;
-        ensure!(
-            self.pending == Some(0x406035),
-            "Original service menu not ready"
-        );
-        self.menu_click(320, 181);
-        for _ in 0..4 {
-            self.tick()?;
-            if self.pending == Some(0x407669) {
-                return Ok(());
+            if self.awaiting_library {
+                return Ok(false);
+            }
+            match self.slot_step {
+                0..80 if self.get(0x4aa548)? != 0 => {
+                    self.slot_step += 1;
+                    self.tick()?;
+                }
+                0..=80 => {
+                    self.slot_step = 81;
+                    self.event([0x101, 27, 0xc0010001])?;
+                }
+                81 => {
+                    ensure!(
+                        self.pending == Some(0x406035),
+                        "Original service menu not ready"
+                    );
+                    self.menu_click(320, 181);
+                    self.slot_step = 82;
+                    self.tick()?;
+                }
+                _ if self.pending == Some(0x407669) => return Ok(true),
+                82..85 => {
+                    self.slot_step += 1;
+                    self.tick()?;
+                }
+                _ => bail!("Original slot menu not ready"),
             }
         }
-        anyhow::bail!("Original slot menu not ready")
+    }
+    // The service menu can stop at a missing library record while it opens.
+    fn choose_row(&mut self) {
+        if self.awaiting_library {
+            return;
+        }
+        if let Some(y) = self.menu_row.take() {
+            if self.pending == Some(0x406035) {
+                self.menu_click(320, y);
+            }
+        }
     }
     pub(super) fn menu_click(&mut self, x: u32, y: u32) {
         let xy = x | (y << 16);
@@ -592,6 +638,7 @@ impl Game {
         if let Some(m) = self.videos.front() {
             flags |= 64;
             crate::send(3, m);
+            crate::send(7, &self.destination()?);
         }
         if self.pending.is_none()
             && !walker
@@ -650,10 +697,9 @@ impl Game {
             }
             6 => {
                 if self.pending.is_none() {
+                    self.menu_row = Some(if a == 1 { 147 } else { 181 });
                     self.event([0x101, 27, 0xc0010001])?;
-                    if self.pending == Some(0x406035) {
-                        self.menu_click(320, if a == 1 { 147 } else { 181 });
-                    }
+                    self.choose_row();
                 }
             }
             7 => self.menu_click(a, b),
@@ -665,6 +711,7 @@ impl Game {
                 self.music.pause(a != 0);
                 self.effects.pause(a != 0);
             }
+            11 => return Ok(self.autosave()? as u32),
             _ => bail!("unknown command"),
         }
         Ok(0)
