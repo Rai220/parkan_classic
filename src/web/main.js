@@ -65,7 +65,7 @@ const gamepads=new Gamepads({
     }
  }
 });
-const controls=new Controls($('controls'),()=>mode(focusAfter));
+const controls=new Controls($('controls'),()=>focusAfter==='playing'?resume():mode(focusAfter));
 function resize(){
  // A phone may report a wider window while the page is still unscaled.
  const width=Math.min(innerWidth,document.documentElement.clientWidth||innerWidth);
@@ -221,8 +221,11 @@ function respond(v){
 }
 function settings(){
  if(!['title','paused','playing'].includes(stage))return;
+ // The original Esc menu is still open in the suspended game.
+ const fromCockpitMenu=stage==='playing'&&Boolean(flags&4);
  if(stage==='playing')pause();
- focusAfter=stage;mode('controls');controls.show(Boolean(flags&1));
+ focusAfter=fromCockpitMenu?'playing':stage;
+ mode('controls');controls.show(Boolean(flags&1));
 }
 function pause(){
  if(stage==='movie'){
@@ -312,6 +315,10 @@ const pauseLoad=plate($('options'),1,()=>{hot(6,0);resume()});
 plate($('options'),2,settings);
 plate($('options'),6,()=>quit(()=>mode('paused')));
 plate($('answers'),7,()=>respond(false));plate($('answers'),8,()=>respond(true));
+const cockpitKeys=plate($('screen'),2,settings);
+cockpitKeys.id='cockpitKeys';
+cockpitKeys.title='Управление (F10)';
+cockpitKeys.onpointerenter=()=>emit({kind:'cockpitKeys'});
 $('pause').onclick=pause;$('sound').onclick=mute;$('keys').onclick=settings;
 async function fullscreen(){
  const page=document.documentElement;
@@ -434,6 +441,7 @@ function frame(m){
  submitted=m;
  main.dataset.tick=m.tick;main.dataset.cpu=m.translated?'translated':'emulator';main.dataset.mode=flags&512?'terminal':flags&8?'slots':flags&4?'menu':flags&1?'walk':'flight';
  if(!playing)return;
+ if((old|flags)&4)cockpitKeys.classList.toggle('selected',m.cockpitKeys);
  if(entering&&!(flags&1024)){
     entering=false;$('loading').classList.remove('working');
     if(asking){post('halt');asking.then(resume);}
@@ -678,6 +686,7 @@ function receive(m){
      renderer.draw(m);renderer.clear();break;
    case 'save':persist(serial,m.slots);break;
    case 'autosave':snapshot({...campaign,files:m.files,firm:m.firm}).catch(e=>console.warn(e));break;
+   case 'cockpitKeys':if(stage==='playing'&&(flags&4))settings();break;
    case 'finished':title();break;
  }
 }

@@ -7,6 +7,10 @@ import {audioImports} from './sound/worker.js';
 let game, smooth=false, running=false, clock=0, tick=0, pendingVideo='', dialog='', flags=0;
 let waiting='',level='',heading='',booting=null,opened=false,saving=false,scheduled,lastTime=0, samples=0, next=0;
 let queue=[], lastPoint=[320,212], buttons=0, selected=-1;
+// The extra web control sits between About and Quit. Park the software
+// pointer beneath the top edge of the button while the browser owns it.
+const controlsRow=4;
+const cockpitRows=[[380,113],[320,147],[320,181],[320,215],[320,229],[320,266]];
 // Reuse the full-resolution transfer buffers across frames. Two sets are
 // normally in flight, one in the renderer and one in this worker.
 const pool=[], frameBytes=640*480*4;
@@ -46,7 +50,8 @@ function update(started){
     const fps=elapsed>=950?Math.round(1000*samples/elapsed):0;
     if(fps){lastTime=performance.now();samples=0;}
     const workMs=started==null?0:performance.now()-started;
-    postMessage({type:'frame',rgba:rgba.buffer,flags,tick,dialog,video:pendingVideo,level,fps,camera:cam,workMs,translated:game.translated()},transfers);
+    postMessage({type:'frame',rgba:rgba.buffer,flags,tick,dialog,video:pendingVideo,level,fps,camera:cam,workMs,translated:game.translated(),
+        cockpitKeys:!!(flags&4)&&selected===controlsRow},transfers);
     if(started&&tick%25===0&&!(flags&1)){
         let name='';
         try{name=destination()}catch{}
@@ -83,12 +88,17 @@ function mouse(x,y){
     call('action',4,x,y);
 }
 function perform(e){
-    if(e.kind==='terminal'){
+    if(e.kind==='cockpitKeys'){
+        if(flags&4){selected=controlsRow;mouse(...cockpitRows[selected]);}
+    }else if(e.kind==='terminal'){
         if(flags&512)mouse(...terminalCursor(e.x,e.y));
     }else if(e.kind==='pointer' && !(flags&256)){
         if(e.relative){
             if(flags&2)call('action',5,e.x,e.y);
-        }else if(!(flags&2))mouse(e.x,e.y);
+        }else if(!(flags&2)){
+            if(flags&4)selected=-1;
+            mouse(e.x,e.y);
+        }
     }else if(e.kind==='button'){
         const {id,down}=e;
         if(!!e.terminal!==!!(flags&512))return;
@@ -99,16 +109,21 @@ function perform(e){
     }else if(e.kind==='key'){
         const {vk,scan,down,repeat}=e;
         if((flags&12) && vk!==27 && down){
-            const count=(flags&4)?5:10;
+            const cockpit=flags&4;
+            const count=cockpit?cockpitRows.length:10;
             if(vk===40 || vk===38 || vk===9){
                 if(selected<0){
                     const row=call('action',8,0,0);
-                    selected=row>=1&&row<=count?row-1:(vk===38?0:-1);
+                    // The original menu numbers Quit as its fifth command.
+                    selected=row>=1&&row<=(cockpit?5:10)?row-1:(vk===38?0:-1);
+                    if(cockpit&&selected>=controlsRow)selected++;
                 }
                 selected=(selected+count+(vk===38?-1:1))%count;
-                const pos=flags&4?[[380,113],[320,147],[320,181],[320,215],[320,266]][selected]:[320,120+17*selected];
-                mouse(...pos);
-            }else if(vk===13)call('action',7,...lastPoint);
+                mouse(...(cockpit?cockpitRows[selected]:[320,120+17*selected]));
+            }else if(vk===13){
+                if(cockpit&&selected===controlsRow)post('cockpitKeys');
+                else call('action',7,...lastPoint);
+            }
             return;
         }
         call('message',down?0x100:0x101,vk,(scan<<16)|1|(down?(repeat?0x40000000:0):0xc0000000));
